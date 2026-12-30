@@ -10,6 +10,7 @@ import { B, BONES } from './hand.ts';
 import { withNails } from './nails.ts';
 import { ArmsRig } from './rig.ts';
 import { createSkinMaterial } from './skin.ts';
+import { throughSight } from '../../rifle/materials.ts';
 import { buildSleeve } from './sleeve.ts';
 import { buildWatch, createWatchMaterials } from './watch.ts';
 export { preloadArms };
@@ -27,7 +28,7 @@ export function createArms(): ArmsAsset {
   const skeletons = bones.map((b) => new THREE.Skeleton(b, b.map(() => new THREE.Matrix4())));
   const watch: THREE.Mesh[] = []; let tick: (t: number) => void = () => {};
   const build = () => {
-    const skin = createSkinMaterial(), hair = createHairMaterial(), cloth = createClothMaterial(), wm = createWatchMaterials(armData![0]!.profile), wg = buildWatch(armData![0]!.profile);
+    const skin = createSkinMaterial(), hair = createHairMaterial(), cloth = createClothMaterial(), wm = createWatchMaterials(armData![0]!.profile), wg = buildWatch(armData![0]!.profile); for (const m of [skin, cloth, hair]) (m as THREE.Material & { maskNode: unknown }).maskNode = throughSight().not(); // the sight looks past the hand that holds the fore-end
     for (const side of [0, 1] as const) {
       const d = armData![side]!;
       const add = (g: THREE.BufferGeometry, m: THREE.Material, cast = true) => { const s = new THREE.SkinnedMesh(g, m); s.bind(skeletons[side]!, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = cast; s.receiveShadow = true; object.add(s); return s; };

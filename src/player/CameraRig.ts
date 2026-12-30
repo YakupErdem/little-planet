@@ -42,8 +42,8 @@ export class CameraRig {
     if (this.mode === 'first') {
       const k = 1 - Math.exp(-dt * 22);
       if (foot) { // on his feet the neck belongs to the walker; the seat only lends its view while he gets off or on
-        this.wdx += input.dx; this.wdy += input.dy; const mx = this.wdx * k, my = this.wdy * k; this.wdx -= mx; this.wdy -= my; walker.turn(-mx * sens * DEG, -my * sens * DEG);
-        if (walker.view >= 1) { cam.position.copy(walker.eye); cam.quaternion.copy(walker.eyeQuat); this.lens(62, dt); this.first = false; return; }
+        this.wdx += input.dx; this.wdy += input.dy; const mx = this.wdx * k, my = this.wdy * k; this.wdx -= mx; this.wdy -= my; { const z = sens * DEG * Math.min(1, cam.fov / 55); walker.turn(-mx * z, -my * z); }
+        if (walker.view >= 1) { cam.position.copy(walker.eye); cam.quaternion.copy(walker.eyeQuat); this.lens(walker.lens, dt, walker.zoom); this.first = false; return; }
       } else { this.tyaw = THREE.MathUtils.clamp(this.tyaw - input.dx * sens, -155, 155); this.tpitch = THREE.MathUtils.clamp(this.tpitch - input.dy * sens, -72, 62); }
       this.yaw += (this.tyaw - this.yaw) * k; this.pitch += (this.tpitch - this.pitch) * k;
       // the head rides the seat but the neck filters most of the roll and pitch
@@ -84,7 +84,7 @@ export class CameraRig {
     }
     this.first = false;
   }
-  private lens(f: number, dt: number) { const c = this.camera; if (this.cut) c.fov = f; else c.fov += (f - c.fov) * (1 - Math.exp(-dt * 5)); c.updateProjectionMatrix(); }
+  private lens(f: number, dt: number, w = 5) { const c = this.camera; if (this.cut) c.fov = f; else c.fov += (f - c.fov) * (1 - Math.exp(-dt * w)); c.updateProjectionMatrix(); }
   private updatePhoto(dt: number, input: Input) {
     const cam = this.camera; this.up.copy(this.pPos).normalize(); this.fovPhoto = THREE.MathUtils.clamp(this.fovPhoto * Math.exp(input.wheel * 0.0007), 9, 85); const k = 0.07 * (this.fovPhoto / 45) * DEG;
     this.pQuat.premultiply(this.q.setFromAxisAngle(this.up, -input.dx * k)); this.a.set(1, 0, 0).applyQuaternion(this.pQuat); this.pQuat.premultiply(this.q.setFromAxisAngle(this.a, -input.dy * k));

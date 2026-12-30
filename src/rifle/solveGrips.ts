@@ -54,6 +54,8 @@ const specs: Record<string, Spec> = {
   trace: { x: [0.68, 0.32, 0.66], y: [-0.62, 0.72, 0.3], palm: [165, -14, 26], at: [-15.5, 1, -70], fingers: [{ min: [6, 10, 6], max: [60, 50, 34] }, { min: [16, 24, 12], max: [70, 80, 50] }, { min: [26, 40, 20], max: [76, 86, 56] }, { min: [30, 48, 24], max: [80, 90, 56] }], thumbFree: 2 },
   // thumb pad on the front lens
   wipe: { x: [0.62, 0.5, 0.6], y: [-0.5, 0.2, -0.84], palm: [80, -30, 34], at: [-10, SCOPE_Y - 6, OBJECTIVE.z - 6], thumb: [0, SCOPE_Y, OBJECTIVE.z - 8] },
+  wipeA: { base: 'wipe', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], thumb: [-9, SCOPE_Y + 5, OBJECTIVE.z - 7] },
+  wipeB: { base: 'wipe', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], thumb: [9, SCOPE_Y - 5, OBJECTIVE.z - 7] },
   // knob of the bolt between thumb and forefinger
   knob: { right: true, x: [0.25, 0.5, -0.83], y: [-0.93, 0.3, -0.1], palm: [96, -34, 16], at: [-KNOB[0] - 2, KNOB[1] - 1, KNOB[2] + 2], fingers: [{ min: [20, 34, 16], max: [70, 96, 50] }, { min: [28, 44, 20], max: [80, 100, 56] }, { min: [38, 54, 28], max: [82, 100, 56] }, { min: [44, 58, 30], max: [84, 100, 56] }], thumb: [-KNOB[0] - 3, KNOB[1] + 9, KNOB[2] + 5] },
 };

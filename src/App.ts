@@ -46,7 +46,7 @@ export class App {
   /** Tracks of the boots for the mowing mask: heel, toe, pressure. */
   private wade!: Wade;
   private soles = [0, 1].map(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), w: 0, fwd: new THREE.Vector3() }));
-  private fixedDt = 0;
+  private fixedDt = 0; /** seconds G has been down; -1 once that has been answered */ gHeld = 0;
 
   constructor(canvasParent: HTMLElement, preset: PresetName) {
     const q = new URLSearchParams(location.search);
@@ -127,6 +127,7 @@ export class App {
     if (this.script && !photo) Object.assign(d, this.script);
     const wk = this.world.walker, wi = this.walkIn, foot = !wk.seated; if (wk.mode !== 'seat') { d.throttle = 0; d.steer = 0; d.brake = true; d.boost = false; s.bladesOn = false; }
     wi.x = live ? i.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) : 0; wi.z = live ? i.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) : 0; wi.run = live && i.key('ShiftLeft', 'ShiftRight'); wi.crouch = live && i.key('ControlLeft', 'ControlRight', 'KeyX'); wi.jump = live && i.key('Space'); if (this.walkScript && !photo) Object.assign(wi, this.walkScript);
+    { const w = this.world.weapon; if (w) { if (live && i.key('KeyG')) { if (this.gHeld >= 0) this.gHeld += dt; if (this.gHeld > 0.32) { this.gHeld = -1; w.hold(true); } } else this.gHeld = 0; if (w.free) { w.look(i.dx, i.dy, i.wheel); i.dx = i.dy = i.wheel = 0; } } }
     if (sim > 0) p.update(sim, d);
     this.cut.update(this.renderer, p.stamps, p.fwd, s.bladesOn && p.engineOn && s.bladeSpeed > 0.45 ? 1 : 0, sim, foot ? this.tracks() : undefined);
     const cutting = this.cut.fresh; setGrassLoad(cutting);
@@ -146,7 +147,8 @@ export class App {
     const base = exposureFor(c.position) * this.world.exposureBias(c); if (this.rig.cut) { this.snap = 0.5; this.pipe?.resetMeter(); } this.snap -= dt;
     // the place sets the exposure, the light meter bends it: up in deep shade, down against the sun
     const dark = (W.storm.value as number) * (1 - (U.night.value as number)); // nor does the meter brighten a storm
-    const m = this.pipe?.metered ?? 0, bend = m > 0 ? THREE.MathUtils.clamp((0.13 * (1 - 0.7 * dark) / (m * base)) ** 0.42, 0.72 - 0.26 * dark, 2.1) : 1, bright = this.pipe?.meteredMean ?? 0, guard = bright > 0 ? THREE.MathUtils.clamp((0.62 * (1 - 0.4 * dark) / (bright * base * bend)) ** 0.85, 0.06, 1) : 1, target = Math.log(base * bend * guard); if (this.exposure < -90 || warm || this.rig.cut) this.exposure = target; else this.exposure += (target - this.exposure) * (1 - Math.exp(-dt * (this.snap > 0 ? 14 : target < this.exposure ? 2.4 : 0.9)));
+    const m = this.pipe?.metered ?? 0, bend = m > 0 ? THREE.MathUtils.clamp((0.13 * (1 - 0.7 * dark) / (m * base)) ** 0.42, 0.72 - 0.26 * dark, 2.1) : 1, bright = this.pipe?.meteredMean ?? 0, guard = bright > 0 ? THREE.MathUtils.clamp((0.62 * (1 - 0.4 * dark) / (bright * base * bend)) ** 0.85, 0.06, 1) : 1, held = this.world.weapon?.dof ?? 0, target = Math.log(base * bend * guard) + (held > 0 && this.rig.mode === 'first' ? held * (0.16 + 0.42 * THREE.MathUtils.clamp(this.camera.getWorldDirection(this.aDir).dot(U.sunDir.value as THREE.Vector3) + 0.35, 0, 1) * (1 - (U.night.value as number))) : 0); if (this.exposure < -90 || warm || this.rig.cut) this.exposure = target; else this.exposure += (target - this.exposure) * (1 - Math.exp(-dt * (this.snap > 0 ? 14 : target < this.exposure ? 2.4 : held > 0.1 ? 1.8 : 0.9)));
+    if (this.pipe) { const w = this.world.weapon, s = this.pipe.sight.value as THREE.Vector4, first = this.rig.mode === 'first' && !photo; this.pipe.dofK.value = first && w ? w.dof : 0; this.pipe.dofF.value = w?.focus ?? 1; s.w = first && w ? w.sight : 0; if (s.w > 0) { this.aDir.copy(w!.eyepiece).applyMatrix4(this.vp); s.x = this.aDir.x * 0.5 + 0.5; s.y = 0.5 - this.aDir.y * 0.5; s.z = w!.eyeRadius / (2 * Math.tan(c.fov * Math.PI / 360)); } }
     if (this.pipe) { const nd = 1 - 0.42 * THREE.MathUtils.smoothstep(38 - e, 0, 38); this.pipe.skyND.value = nd; this.pipe.exposure.value = Math.exp(this.exposure) * (1 + (1 / nd - 1) * 0.75); this.pipe.blurAmount.value = photo ? 0 : Math.min(1.4, 1 / 60 / Math.max(dt, 1e-3)) ; this.pipe.shutter.value = 0.5; }
     this.wade.update(sim, p, foot ? wk.feet : null, wk.vel);
     this.fx.update(U.dt.value, 2 / (c.projectionMatrix.elements[5]! * this.renderer.domElement.height), c.position, this.camVel, this.world.hullMatrix, Math.exp(Math.max(-20, this.exposure)), this.weather.reducedFlashing);
@@ -170,6 +172,8 @@ export class App {
 
   /** Test hooks used by tools/play.mjs. */
   readonly debug = {
+    /** On foot at a place, rifle in hand. */
+    arm: async (elev: number, az: number, heading: number) => { this.debug.teleport(elev, az, heading); this.rig.set({ mode: 'first', yaw: 0, pitch: -8 }); await this.debug.step(4); this.mount(); await this.debug.step(190); this.world.walker.lookPitch = -0.06; this.world.weapon!.drawIt(); await this.debug.step(110); },
     freeze: (on: boolean) => { this.fixedDt = on ? -1 : 0; this.last = performance.now(); },
     step: async (n: number, dt = 1 / 60) => { for (let i = 0; i < n; i++) { nodeFrame(this.renderer).update(); this.frame(dt); if (i % 4 === 3) await breathe(); } },
     teleport: (elev: number, az: number, heading: number) => { this.physics.place(siteDir(elev, az), heading); this.rig.set({}); },

@@ -22,12 +22,14 @@ function resume() {
   if (!again) ui.say('W to roll forward, mouse to look around', 'E lowers the blades', 'Follow the ruts and the light will change');
 }
 function pause() { if (!playing || app.attract) return; panel.close(); app.attract = true; app.input.enabled = false; if (document.pointerLockElement) document.exitPointerLock(); ui.openMenu(true); }
-const look = new Vector3(); let walked = false;
+const look = new Vector3(); let walked = false, shown = false;
 const act: Record<Action, () => void> = {
   camera: () => { if (app.rig.photo) return; app.rig.cycle(); ui.say(CAMERA[app.rig.mode]); },
   blades: () => { if (!app.world.walker.seated) return; const s = app.physics.state; s.bladesOn = !s.bladesOn; ui.say(s.bladesOn ? 'Blades down' : 'Blades up'); },
   lights: () => { const s = app.physics.state; s.headlights = !s.headlights; ui.say(s.headlights ? 'Headlights on' : 'Headlights off'); },
   photo: () => { ui.say(app.rig.togglePhoto() ? 'Photo mode. WASD and Space to move, wheel to zoom, P to return' : CAMERA[app.rig.mode]); },
+  equip: () => { const w = app.world.weapon; if (!w || app.rig.photo) return; if (!app.world.walker.onFoot) { ui.say('Climb off the mower first'); return; } w.toggle(); if (w.out > 0 && !shown) { shown = true; ui.say('Left button shoots, right button aims, R reloads', 'G to look it over, hold G to turn it yourself', 'B lowers it, 1 puts it away'); } },
+  reload: () => app.world.weapon?.reload(), inspect: () => app.world.weapon?.inspect(), lower: () => app.world.weapon?.lower(), mode: () => {},
   reset: () => { if (!app.world.walker.seated) return; app.physics.recover(); ui.say('Back on its wheels'); },
   mount: () => { if (app.rig.photo) return; const r = app.mount(); if (r === 'blocked') ui.say('No room to step down here'); else if (r === 'far') ui.say('The mower is too far away'); else if (r === 'off' && !walked) { walked = true; ui.say('WASD to walk, Shift to run', 'Space jumps, Ctrl crouches', 'F beside the mower to climb back on'); } },
   weather: () => { ui.say(PRESET_NAMES[app.weather.next()]); },
@@ -35,7 +37,8 @@ const act: Record<Action, () => void> = {
   panel: () => { if (panel.open) { panel.close(); void Promise.resolve(app.renderer.domElement.requestPointerLock?.()).catch(() => {}); } else if (!app.rig.photo) { panel.show(); if (document.pointerLockElement) document.exitPointerLock(); } },
   hud: () => ui.toggleCaptions(), stats: () => ui.toggleStats(), menu: pause,
 };
-app.input.onAction = (a) => act[a]();
+app.input.onAction = (a) => act[a](); app.input.onRelease = (c) => { if (c === 'KeyG') { app.gHeld = -1; app.world.weapon?.hold(false); } };
+app.input.onButton = (b, down) => { const w = app.world?.weapon; if (!w || app.rig.photo) return; if (b === 2) w.setAim(down); else if (b === 0 && down) w.fire(); };
 // Escape releases the pointer without a key event, so losing the lock also means "pause"
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) panel.close(); else if (document.hasFocus() && !panel.open) pause(); });
 ui.onStart = resume;

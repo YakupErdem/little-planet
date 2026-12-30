@@ -25,14 +25,16 @@ export class Pipeline {
   readonly exposure = uniform(1); readonly shutter = uniform(0.5); readonly blurAmount = uniform(1); readonly grain = uniform(1); readonly focusFade = uniform(1); readonly skyND = uniform(1);
   /** Sun on the image: place, strength (0 = behind the viewer), colour. */
   readonly sunUv = uniform(new THREE.Vector2()); readonly flareK = uniform(0);
-  private fx: Fx; private fxPass: N; private fxOn = uniform(1);
+  /** Shallow focus while something is held close: strength 0..1, distance; and the sight: centre (uv), radius (heights), strength. */
+  readonly dofK = uniform(0); readonly dofF = uniform(0.4); readonly sight = uniform(new THREE.Vector4());
+  private fx: Fx; private fxPass: N; private fxOn = uniform(1); private softOn = uniform(1);
   private invProj = uniform(new THREE.Matrix4()); private camWorld = uniform(new THREE.Matrix4());
   private meterRT: THREE.RenderTarget; private meterQuad: THREE.QuadMesh; private meterBusy = false; private meterTick = 0;
   /** Mean scene luminance before exposure (geometric, centre-weighted); 0 until the first reading. */
   metered = 0;
   /** Plain mean over the frame, which the bright parts dominate: protects a sunset seen from the dark side. */
   meteredMean = 0;
-  private meterEpoch = 0;
+  private meterEpoch = 0; /** frames in which everything is drawn, so that nothing compiles later */ private warm = 6;
   /** After a camera cut the old readings say nothing about the new view. */
   resetMeter() { this.meterEpoch++; this.metered = this.meteredMean = 0; this.meterTick = 3; }
   /** Builds every scene shader in the form this pass draws with. */
@@ -120,6 +122,20 @@ export class Pipeline {
     // rain, spray, leaves and lightning, in their own layer at output resolution (see weather/Fx.ts); skipped while nothing falls
     this.fx = fx; fx.attach((p) => { const z = depth.sample(p).r; return select(z.greaterThanEqual(0.99999), float(1e4), length(worldAt(p, z).sub(U.camPos))); });
     const fp = (this.fxPass = pass(fx.scene, camera, { samples: 0, depthBuffer: false })), draw = fp.updateBefore.bind(fp); fp.updateBefore = (f: N) => { if (this.fxOn.value > 0) return draw(f); };
+    // ---- lens blur: a disc gathered at half size, laid over the sharp picture by circle of confusion ----
+    const metres = (p: N): N => { const z = depth.sample(p).r; return select(z.greaterThanEqual(0.99999), float(1e4), length(worldAt(p, z).sub(U.camPos))); }, asp = float(screenSize.x).div(screenSize.y), RAD = 0.0145;
+    const ring = (p: N): N => { const s = this.sight; return smoothstep(s.z.mul(0.985), s.z.mul(1.1), length(p.sub(s.xy).mul(vec2(asp, 1)))).mul(s.w); };
+    const coc = (p: N, d: N): N => max(float(1).div(max(d, 0.03)).sub(float(1).div(this.dofF)).abs().mul(0.34).sub(0.07).mul(this.dofK).clamp(0, 1), ring(p).mul(0.8));
+    const disc = Fn(() => {
+      const p = uv(), dc = metres(p).toVar(), cc = coc(p, dc).toVar(), sum = vec3(upTex.sample(p).rgb).toVar(), wt = float(1).toVar(), near = float(0).toVar(), n = 36;
+      Loop(n, ({ i }: N) => {
+        const f = float(i).add(0.7).div(n), r = f.sqrt().toVar(), a = float(i).mul(2.3999632), t = clamp(p.add(vec2(a.cos().div(asp), a.sin()).mul(r.mul(RAD))), 0.001, 0.999).toVar(), d = metres(t).toVar(), c = coc(t, d).toVar(), behind = d.greaterThan(dc.mul(1.04)), k = smoothstep(r.sub(0.14), r.add(0.05), select(behind, min(c, cc), c)).toVar();
+        sum.addAssign(min(upTex.sample(t).rgb, 60).mul(k)); wt.addAssign(k); near.addAssign(select(d.lessThan(dc.mul(0.92)), k, 0));
+      });
+      return vec4(sum.div(wt), max(smoothstep(0.03, 0.2, cc), clamp(near.div(n).mul(2.4), 0, 1)));
+    })();
+    const soft = rtt(disc, null, null, { type: THREE.HalfFloatType, resolutionScale: 0.5 }) as N, drawSoft = soft.updateBefore.bind(soft); soft.updateBefore = (f: N) => { if (this.softOn.value > 0) return drawSoft(f); };
+    const lens = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.softOn.greaterThan(0), () => { const b = soft.sample(p).toVar(); o.assign(mix(o, b.rgb, b.a).mul(ring(p).mul(-0.45).add(1))); }); return o; };
     const layer = fp.getTextureNode('output'), withFx = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.fxOn.greaterThan(0), () => { const l = layer.sample(p).toVar(); o.assign(o.mul(l.a.oneMinus()).add(l.rgb)); }); return o; };
     if (q.motionBlur) {
       // 180-degree shutter, clamped; five taps are enough at these speeds
@@ -128,10 +144,10 @@ export class Pipeline {
         v.mulAssign(min(l, 0.02).div(max(l, 1e-6))); const j = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.2);
         let s: N = upTex.sample(p).rgb;
         for (const k of [-0.5, -0.25, 0.25, 0.5]) s = s.add(upTex.sample(clamp(p.add(v.mul(j.add(k))), 0.0005, 0.9995)).rgb);
-        return vec4(withFx(s.div(5), p), 1);
+        return vec4(withFx(lens(s.div(5), p), p), 1);
       })();
       img = rtt(mb, null, null, { type: THREE.HalfFloatType });
-    } else img = rtt(Fn(() => vec4(withFx(upTex.sample(uv()).rgb, uv()), 1))(), null, null, { type: THREE.HalfFloatType });
+    } else img = rtt(Fn(() => vec4(withFx(lens(upTex.sample(uv()).rgb, uv()), uv()), 1))(), null, null, { type: THREE.HalfFloatType });
     // shoulder ahead of the film curve: far sunlit slopes seen from the dark side stay readable instead of burning out
     const local = (c: N): N => {
       const e = luminance(c), over = max(e.div(2.1), 1), k = over.pow(-0.45);
@@ -179,7 +195,7 @@ export class Pipeline {
   getScale() { return this.scale; }
   render(camera: THREE.PerspectiveCamera) {
     this.invProj.value.copy(camera.projectionMatrixInverse); this.camWorld.value.copy(camera.matrixWorld);
-    this.fxOn.value = this.fx.active ? 1 : 0;
+    this.fxOn.value = this.fx.active ? 1 : 0; this.softOn.value = (this.dofK.value as number) > 0.01 || (this.sight.value as THREE.Vector4).w > 0.01 || this.warm-- > 0 ? 1 : 0;
     { const s = this.sunP.copy(U.sunDir.value).multiplyScalar(90).add(camera.position), facing = this.sunQ.copy(U.sunDir.value).transformDirection(camera.matrixWorldInverse).z < -0.1; s.applyMatrix4(U.viewProj.value); this.sunUv.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); this.flareK.value = facing ? (W.flare.value as number) * THREE.MathUtils.smoothstep(1.12 - out, 0, 0.25) : 0; }
     this.pipeline.render();
     if (++this.meterTick % 6 === 0 && !this.meterBusy) {

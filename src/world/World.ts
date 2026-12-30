@@ -15,6 +15,7 @@ import type { MowerPhysics } from '../vehicle/MowerPhysics.ts';
 import type { MowerState } from '../vehicle/spec.ts';
 import type { BodyPose } from '../player/pose.ts';
 import { Walker, type WalkInput } from '../player/walk/Walker.ts';
+import type { Weapon } from '../rifle/Weapon.ts';
 import { Clippings } from '../grass/Clippings.ts';
 import { gustAt } from '../core/wind.ts';
 import { TSL, type N } from '../core/tsl.ts';
@@ -83,9 +84,11 @@ export class World {
     for (const [name, args] of [['createButterflies', [14, [at(41, 11), at(36, -28), at(55, 30), at(24, 40), at(18, -55)]]], ['createBees', [[at(41, 13), at(47, 62), at(32, -34)]]], ['createBirds', [perches]], ['createPollen', []], ['createFireflies', []]] as const) {
       const a = await make<Asset>('Waking the bees', life, name, ...args); if (a) { this.scene.add(a.object); this.free.push(a); }
     }
+    try { progress('Oiling the rifle', 1); await breathe(); const { createRifle } = await import('../rifle/index.ts'), { Weapon } = await import('../rifle/Weapon.ts'); this.weapon = new Weapon(await createRifle(), this.walker); this.weapon.colliders = this.colliders; this.weapon.rifle.object.visible = false; this.figure.add(this.weapon.rifle.object); } catch (e) { console.error('world: rifle', e); }
     if (missing.length) console.info('world: not available yet:', [...new Set(missing)].join(', ')); progress('', 1);
   }
 
+  weapon: Weapon | null = null;
   private house: Asset | null = null; private trees: Asset[] = []; private none = new THREE.Matrix4();
   get hullMatrix() { return (this.mower?.anchors?.chassis ?? this.mower?.object)?.matrixWorld ?? this.none; }
   /** Teaches every material on the planet to get wet, and tells the rain where drops burst and drip. */
@@ -121,7 +124,7 @@ export class World {
   /** Before the camera moves: the vehicle and its driver. */
   preCamera(sim: number, _dt: number, walk: WalkInput, yaw: number, pitch: number, camYaw: number | null) {
     const m = this.mower, s = this.p.state; if (!m) return; m.object.position.copy(this.p.pos); m.object.quaternion.copy(this.p.quat); m.apply(s, sim); m.object.updateMatrixWorld(true);
-    const w = this.walker; w.update(sim, this.p, this.hullMatrix, walk, yaw, pitch, camYaw); this.player.copy(w.seated ? this.p.pos : w.pos);
+    const w = this.walker; this.weapon?.filter(walk); w.update(sim, this.p, this.hullMatrix, walk, yaw, pitch, camYaw); this.player.copy(w.seated ? this.p.pos : w.pos); this.weapon?.update(sim);
     const to = w.seated ? this.seat : this.figure; if (to && to !== this.arms?.object.parent) for (const a of [this.arms, this.driver]) if (a) to.add(a.object);
     if (!w.seated) { this.figure.matrix.copy(w.matrix); this.figure.updateMatrixWorld(true); }
     const pose = w.seated ? null : w.pose; this.arms?.pose(s, sim, U.time.value, pose); this.driver?.pose(s, sim, U.time.value, pose);
