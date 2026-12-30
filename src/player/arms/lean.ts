@@ -1,6 +1,7 @@
 /** Torso sway shared by the arms and the body, so that sleeves and shirt meet at the same moving shoulders. */
 import * as THREE from 'three/webgpu';
 import type { MowerState } from '../../vehicle/spec.ts';
+import type { BodyPose } from '../pose.ts';
 /** Critically damped spring. */
 export class Spring {
   x: number; v = 0;
@@ -20,3 +21,7 @@ export class Lean {
     this.v.copy(PIVOT).applyMatrix4(this.spine); this.spine.setPosition(PIVOT.x - this.v.x - s.shake[0] * 0.7, PIVOT.y - this.v.y - s.shake[1] * 0.7 + breath(time) * 0.0012, PIVOT.z - this.v.z - s.shake[2] * 0.7);
   }
 }
+
+const pa = new THREE.Vector3(), pb = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), sc = new THREE.Vector3();
+/** Torso between the seat and the walker's own balance. */
+export function mixSpine(seated: THREE.Matrix4, pose: BodyPose, out: THREE.Matrix4) { if (pose.weight >= 1) return out.copy(pose.spine); seated.decompose(pa, qa, sc); pose.spine.decompose(pb, qb, sc); return out.compose(pa.lerp(pb, pose.weight), qa.slerp(qb, pose.weight), sc.set(1, 1, 1)); }

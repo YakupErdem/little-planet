@@ -13,6 +13,8 @@ import { placeOnPlanet, type Asset, type FrameInfo, type WorldCollider } from '.
 import type { Quality } from '../core/quality.ts';
 import type { MowerPhysics } from '../vehicle/MowerPhysics.ts';
 import type { MowerState } from '../vehicle/spec.ts';
+import type { BodyPose } from '../player/pose.ts';
+import { Walker, type WalkInput } from '../player/walk/Walker.ts';
 import { Clippings } from '../grass/Clippings.ts';
 import { gustAt } from '../core/wind.ts';
 import { TSL, type N } from '../core/tsl.ts';
@@ -25,17 +27,19 @@ import { wetten, type WetKind } from '../weather/wetness.ts';
 
 type Mod = Record<string, (...a: never[]) => unknown>;
 type MowerAsset = Asset & { apply(s: MowerState, dt: number): void };
-type PosedAsset = Asset & { pose(s: MowerState, dt: number, time: number): void; setView?(first: boolean): void };
+type PosedAsset = Asset & { pose(s: MowerState, dt: number, time: number, body?: BodyPose | null): void; setView?(first: boolean): void };
 interface Placed { asset: Asset; meshes: THREE.Object3D[]; c: THREE.Vector3; r: number; hidden: boolean }
 const modules = import.meta.glob(['../props/*/index.ts', '../flora/trees/index.ts', '../flora/cover/GroundCover.ts', '../life/index.ts', '../vehicle/model/index.ts', '../player/arms/index.ts', '../player/body/index.ts']) as Record<string, () => Promise<Mod>>;
 
 export class World {
   colliders: WorldCollider[] = []; readonly info: FrameInfo; mower: MowerAsset | null = null; arms: PosedAsset | null = null; driver: PosedAsset | null = null;
+  /** The driver once he is on his feet; his arms and body move from the seat into `figure` meanwhile. */
+  readonly walker = new Walker(); private figure = new THREE.Group(); private seat: THREE.Object3D | null = null; private player = new THREE.Vector3();
   private placed: Placed[] = []; private free: Asset[] = []; private clippings: Clippings; private scene: THREE.Scene; private p: MowerPhysics; private q: Quality; private cut: CutMask;
   private beam = new THREE.SpotLight(0xffe2b8, 0, 26, 0.62, 0.75, 1.7); private lamp = new THREE.PointLight(0xffb266, 0, 9, 1.8); private lamps: THREE.Vector3[] = []; private beamK = 0; private v = new THREE.Vector3(); private n = new THREE.Vector3();
   constructor(scene: THREE.Scene, cut: CutMask, q: Quality, p: MowerPhysics) {
-    this.scene = scene; this.q = q; this.cut = cut; this.clippings = new Clippings(q.clippings, cut); scene.add(this.clippings.mesh, this.beam, this.beam.target, this.lamp); this.p = p;
-    this.info = { time: 0, dt: 0, camera: null as unknown as THREE.PerspectiveCamera, playerPos: p.pos, playerVel: p.vel, sunElevation: 0, night: 0, gust: 0 };
+    this.figure.name = 'figure'; this.figure.matrixAutoUpdate = false; scene.add(this.figure); this.scene = scene; this.q = q; this.cut = cut; this.clippings = new Clippings(q.clippings, cut); scene.add(this.clippings.mesh, this.beam, this.beam.target, this.lamp); this.p = p;
+    this.info = { time: 0, dt: 0, camera: null as unknown as THREE.PerspectiveCamera, playerPos: this.player, playerVel: p.vel, sunElevation: 0, night: 0, gust: 0 };
   }
 
   async build(progress: (label: string, k: number) => void) {
@@ -52,7 +56,7 @@ export class World {
     if (this.mower) { mergeShadowCasters(this.mower.object); this.scene.add(this.mower.object); }
     const arms = await get('../player/arms/index.ts'), body = await get('../player/body/index.ts'); if (arms.preloadArms) await (arms.preloadArms as unknown as () => Promise<void>)();
     this.arms = await make<PosedAsset>('Rolling up sleeves', arms, 'createArms'); if (body.preloadBody) await (body.preloadBody as unknown as () => Promise<void>)(); this.driver = await make<PosedAsset>('Rolling up sleeves', body, 'createDriver');
-    const seat = this.mower?.anchors?.chassis ?? this.mower?.object; if (seat) for (const a of [this.arms, this.driver]) if (a) seat.add(a.object);
+    const seat = this.mower?.anchors?.chassis ?? this.mower?.object; this.seat = seat ?? null; if (seat) for (const a of [this.arms, this.driver]) if (a) seat.add(a.object);
 
     const farm = await get('../props/farmhouse/index.ts'), yard = await get('../props/yard/index.ts'), trees = await get('../flora/trees/index.ts'), life = await get('../life/index.ts');
     const house = await make<Asset>('Opening the farmhouse', farm, 'createFarmhouse'); if (house) { this.stand(house, SITES.house, 0, -0.02); house.object.updateMatrixWorld(true); (W.house.value as THREE.Matrix4).copy(house.object.matrixWorld).invert(); this.house = house; }
@@ -115,8 +119,12 @@ export class World {
   }
 
   /** Before the camera moves: the vehicle and its driver. */
-  preCamera(sim: number, _dt: number) {
-    const m = this.mower, s = this.p.state; if (!m) return; m.object.position.copy(this.p.pos); m.object.quaternion.copy(this.p.quat); m.apply(s, sim); this.arms?.pose(s, sim, U.time.value); this.driver?.pose(s, sim, U.time.value);
+  preCamera(sim: number, _dt: number, walk: WalkInput, yaw: number, pitch: number, camYaw: number | null) {
+    const m = this.mower, s = this.p.state; if (!m) return; m.object.position.copy(this.p.pos); m.object.quaternion.copy(this.p.quat); m.apply(s, sim); m.object.updateMatrixWorld(true);
+    const w = this.walker; w.update(sim, this.p, this.hullMatrix, walk, yaw, pitch, camYaw); this.player.copy(w.seated ? this.p.pos : w.pos);
+    const to = w.seated ? this.seat : this.figure; if (to && to !== this.arms?.object.parent) for (const a of [this.arms, this.driver]) if (a) to.add(a.object);
+    if (!w.seated) { this.figure.matrix.copy(w.matrix); this.figure.updateMatrixWorld(true); }
+    const pose = w.seated ? null : w.pose; this.arms?.pose(s, sim, U.time.value, pose); this.driver?.pose(s, sim, U.time.value, pose);
   }
   update(sim: number, dt: number, camera: THREE.PerspectiveCamera, elev: number, cutting: number, first: boolean) {
     const f = this.info, cp = camera.position; f.time = U.time.value; f.dt = dt; f.camera = camera; f.sunElevation = elev; f.night = U.night.value; f.gust = gustAt(cp, f.time);
@@ -133,7 +141,7 @@ export class World {
     this.lights(dt, cp, f.night);
   }
   private lights(dt: number, cp: THREE.Vector3, night: number) {
-    const p = this.p, on = p.state.headlights && p.engineOn ? 1 : 0; this.beamK += (on - this.beamK) * (1 - Math.exp(-dt * 11)); U.headlight.value = this.beamK;
+    const p = this.p, on = p.state.headlights ? 1 : 0; this.beamK += (on - this.beamK) * (1 - Math.exp(-dt * 11)); U.headlight.value = this.beamK;
     this.beam.intensity = 3.4 * this.beamK; this.beam.position.copy(p.pos).addScaledVector(p.up, 0.62).addScaledVector(p.fwd, 1.02); this.beam.target.position.copy(p.pos).addScaledVector(p.fwd, 5.2).addScaledVector(p.up, -0.75); this.beam.target.updateMatrixWorld(); this.beam.updateMatrixWorld();
     let best = 1e9; for (const l of this.lamps) { const d = l.distanceTo(cp); if (d < best) { best = d; this.lamp.position.copy(l); } }
     const flick = 0.94 + 0.06 * Math.sin(U.time.value * 7.3) * Math.sin(U.time.value * 11.9 + 1); this.lamp.intensity = night * 0.75 * flick * THREE.MathUtils.smoothstep(16 - best, 0, 5); this.lamp.updateMatrixWorld();

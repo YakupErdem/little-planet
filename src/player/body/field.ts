@@ -24,7 +24,7 @@ const torso = (() => {
 })();
 export const shirtBase: F = (x, y, z) => smin(torso.core(x, y, z), torso.arm(x, y, z), 26);
 /** Stand and turned-down fall of an open, soft collar. */
-const collar: F = (x, y, z) => {
+export const collar: F = (x, y, z) => {
   const cz = 508 - (y - 1150) * 0.12, a = Math.atan2(x, -(z - cz)), aa = Math.abs(a), r = Math.hypot(x / 0.97, (z - cz) / 1.03), n = perlin(Math.sin(a) * 2 + 3, Math.cos(a) * 2, y * 0.02) * 3;
   const open = smoothstep(0.95, 0.12, aa), top = 1199 + 5 * Math.cos(a * 0.5) * -1 - 44 * open + n * 0.6, R = 70 + 6 * smoothstep(1.2, 2.6, aa) + 5 * open + n * 0.5, h = top - y; // h: distance below the fold
   const seg = (ax: number, ay: number, bx: number, by: number, t: number) => { const px = r - ax, py = h - ay, qx = bx - ax, qy = by - ay, k = Math.min(1, Math.max(0, (px * qx + py * qy) / (qx * qx + qy * qy))); return Math.hypot(px - qx * k, py - qy * k) - t; };

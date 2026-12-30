@@ -1,10 +1,11 @@
 /** Loads public/baked/body.bin (see bake.ts). */
 import * as THREE from 'three/webgpu';
 export type BodyParts = Record<'shirt' | 'denim' | 'leather' | 'head', THREE.BufferGeometry>;
-let cache: Promise<BodyParts> | null = null; export let bodyParts: BodyParts | null = null;
+let cache: Promise<BodyParts> | null = null; export let bodyParts: BodyParts | null = null; /** Legs and boots of the standing figure (bakeLegs.ts). */ export let legParts: Omit<BodyParts, 'head'> | null = null;
+const bin = (f: string) => fetch(`${import.meta.env.BASE_URL}baked/${f}`).then((r) => { if (!r.ok) throw new Error(`baked/${f} missing: run the scripts in src/player/body`); return r.arrayBuffer(); }).then(parse);
 /** Attribute names of the three weathering channels per part. */
 const NAMES: Record<string, [string, string, string]> = { shirt: ['aCloth', 'aB', 'aC'], denim: ['aA', 'aB', 'aC'], leather: ['aA', 'aB', 'aC'], head: ['aCol', 'aInf', 'aNail'] };
-export function preloadBody(): Promise<BodyParts> { return (cache ??= fetch(`${import.meta.env.BASE_URL}baked/body.bin`).then((r) => { if (!r.ok) throw new Error('baked/body.bin missing: run "node src/player/body/bake.ts"'); return r.arrayBuffer(); }).then((b) => (bodyParts = parse(b)))); }
+export function preloadBody(): Promise<BodyParts> { return (cache ??= Promise.all([bin('body.bin'), bin('legs.bin')]).then(([b, l]) => { legParts = l; return (bodyParts = b); })); }
 function parse(buf: ArrayBuffer): BodyParts {
   const hl = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as { name: string; verts: number; index: number }[], out = {} as BodyParts; let o = 4 + hl; const take = (n: number) => { const s = o; o += Math.ceil(n / 4) * 4; return s; };
   for (const h of head) {

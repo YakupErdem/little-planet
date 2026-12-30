@@ -121,10 +121,13 @@ export class MowerPhysics {
   }
 
   update(dt: number, inp: DriveInput) {
+    if (this.parked) { this.vel.set(0, 0, 0); this.omega.set(0, 0, 0); this.state.brake = 1; for (let i = 0; i < 4; i++) this.pcomp[i] = this.comp[i]!; if (dt > 0) this.finish(Math.min(dt, 0.05)); return; } // not a millimetre
     this.acc = Math.min(this.acc + dt, 0.05); let n = 0;
     while (this.acc >= STEP) { this.step(STEP, inp); this.acc -= STEP; n++; }
     if (n) this.finish(n * STEP, inp);
   }
+  /** Somebody's weight arriving on or leaving the springs: down (m/s), to the right (rad/s). */
+  nudge(down: number, roll: number) { this.hv -= down; this.rv += roll; }
   /** Derived state for rendering, audio and camera. */
   private finish(h: number, inp: DriveInput = { throttle: 0, steer: 0, brake: false, boost: false }) {
     const s = this.state; this.axes(); s.speed = this.vel.dot(this.fwd);

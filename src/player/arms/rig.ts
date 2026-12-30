@@ -7,8 +7,9 @@
 import * as THREE from 'three/webgpu';
 import { MOWER, type MowerState } from '../../vehicle/spec.ts';
 import { B, BONES, fingers, FORE, REST, rest, RIM, thumb, UPPER } from './hand.ts';
-import { Lean, Spring } from './lean.ts';
+import { Lean, mixSpine, Spring } from './lean.ts';
 import { norm, sub, type RV } from './vec.ts';
+import type { BodyPose, HandTarget } from '../pose.ts';
 
 const MM = 0.001, DEG = Math.PI / 180, v = (a: RV, s = 1) => new THREE.Vector3(a[0] * s, a[1] * s, a[2] * s);
 const S = MOWER.steering, C = v(S.center), st = Math.sin(S.tilt), ct = Math.cos(S.tilt);
@@ -21,6 +22,8 @@ const foreInv = frameOf(bFore, bHinge, new THREE.Matrix4(), scratch).clone().tra
 const rimE = v(RIM.E), rimT = v(RIM.T), rimN = v(RIM.N), rimC = v(RIM.C, MM);
 const rimInv = new THREE.Matrix4().makeBasis(rimE, rimT, rimN).transpose();
 
+/** A resting thumb lies beside the forefinger instead of opposing it. */
+const thumbRest = (() => { const t = v(norm(sub(thumb.j[3]!, thumb.j[0]!))), a = new THREE.Vector3().crossVectors(t, new THREE.Vector3(1, -0.1, 0.12).normalize()); return { axis: a.clone().normalize(), angle: Math.asin(Math.min(1, a.length())) }; })();
 interface Joint { bone: number; parent: number; o: THREE.Vector3; axis: THREE.Vector3; open: number; tight: number }
 const joints: Joint[] = [];
 {
@@ -78,7 +81,8 @@ export class Arm {
   /** Put both the grip and the springs at rest immediately. */
   snap(turn: number) { this.p = -1; this.g = Math.abs(turn) < COMFORT ? REST : REST - this.sgn * turn + clamp(this.sgn * turn, -0.35, 0.35); this.sw.x = swivelAt(this.offset(turn)); this.sw.v = 0; }
 
-  solve(state: MowerState, dt: number, time: number, spine: THREE.Matrix4) {
+  solve(state: MowerState, dt: number, time: number, spine: THREE.Matrix4, pose: BodyPose | null = null) {
+    const ht: HandTarget | null = pose && pose.weight > 0 ? pose.hands[this.side] : null, fr = ht ? ht.free : 0;
     const turn = this.sgn * state.wheelTurn; let th = this.g + turn, open = 0, lift = 0, reach = 0;
     if (this.p >= 0) {
       this.p += dt / REGRIP; const p = Math.min(1, this.p), e = smooth(p, 0.16, 0.86), e2 = e * e * (3 - 2 * e);
@@ -92,15 +96,24 @@ export class Arm {
       hand.extractBasis(vx, vy, vz); const px = hand.elements[12]! + (vy.x * 0.05 - vx.x * 0.016) * lift, py = hand.elements[13]! + (vy.y * 0.05 - vx.y * 0.016) * lift + 0.012 * lift, pz = hand.elements[14]! + (vy.z * 0.05 - vx.z * 0.016) * lift + 0.012 * lift;
       mA.makeRotationAxis(vz, -0.16 * lift); hand.setPosition(0, 0, 0); hand.premultiply(mA); hand.setPosition(px, py, pz);
     }
+    if (ht) { // the wheel stays with the mower while the shoulders leave it; then the hand travels to its own target
+      if (this.side) hand.premultiply(mB.multiplyMatrices(mirrorC, pose!.chassis).multiply(mirrorC)); else hand.premultiply(pose!.chassis);
+      if (fr > 0) { hand.decompose(tmpA, q0, tmpB); hand.compose(tmpA.lerp(ht.pos, fr), q0.slerp(ht.quat, fr), one); open = Math.max(open * (1 - fr), Math.min(1, fr * 3) * ht.open + (fr < 1 ? Math.sin(Math.PI * fr) * 0.5 : 0)); }
+    }
     this.wr.setFromMatrixPosition(hand);
     // ---- shoulder: rides the torso (breathing, inertia, lean), plus protraction with the wheel ----
     const b = MOWER.shoulders[0], sg = this.sgn, sx = this.lx.to(clamp(off, -1.4, 1.6) * 0.008, 9, dt), sz = this.lz.to(-clamp(off, -1.2, 1.6) * 0.014, 8, dt), sy = this.ly.to(Math.abs(off) * -0.003 + reach * 0.005, 8, dt);
     this.sh.set(b[0] * sg, b[1], b[2]).applyMatrix4(spine); this.sh.x *= sg; this.sh.x += sx; this.sh.y += sy; this.sh.z += sz;
-    dirW.subVectors(this.wr, this.sh); const over = dirW.length() - (UPPER + FORE) * 0.965; if (over > 0) this.sh.addScaledVector(dirW.normalize(), over);
+    dirW.subVectors(this.wr, this.sh); const over = dirW.length() - (UPPER + FORE) * 0.965; if (over > 0) { const give = ht ? Math.min(over, 0.05) : over; this.sh.addScaledVector(dirW.normalize(), give); if (over > give) { this.wr.addScaledVector(dirW, give - over); hand.setPosition(this.wr); } }
     const sw = this.sw.to(swivelAt(off) + reach * 0.16, 13, dt) + Math.sin(time * 0.83 + this.side * 2) * 0.006 + this.wristLag.to(state.shake[1] * 6, 26, dt);
     solveElbow(this.sh, this.wr, sw, this.el);
+    if (fr > 0) { // blend the elbow from its place at the wheel to where the target wants it, at constant bone lengths
+      const L = Math.min(tmpB.subVectors(this.wr, this.sh).length(), (UPPER + FORE) * 0.999), a = (UPPER * UPPER - FORE * FORE + L * L) / (2 * L), h = Math.sqrt(Math.max(0, UPPER * UPPER - a * a)); tmpB.normalize();
+      vy.subVectors(this.el, this.sh); vy.addScaledVector(tmpB, -vy.dot(tmpB)).normalize(); vz.copy(ht!.pole).addScaledVector(tmpB, -ht!.pole.dot(tmpB)).normalize(); vy.lerp(vz, fr).normalize(); this.el.copy(this.sh).addScaledVector(tmpB, a).addScaledVector(vy, h);
+    }
+    if (pose) pose.upper[this.side].subVectors(this.el, this.sh);
     // ---- forearm with distributed twist ----
-    vx.subVectors(this.wr, this.el).normalize(); tmpB.subVectors(this.sh, this.el).normalize(); hingeV.crossVectors(tmpB, vx).normalize(); if (hingeV.x > 0) hingeV.negate(); // outside of the left arm
+    vx.subVectors(this.wr, this.el).normalize(); tmpB.subVectors(this.sh, this.el).normalize(); hingeV.crossVectors(tmpB, vx).normalize(); if (fr <= 0 && hingeV.x > 0) hingeV.negate(); // outside of the left arm; for a free arm the elbow alone decides
     frameOf(vx, hingeV, mA, scratch).multiply(foreInv); q0.setFromRotationMatrix(mA);
     q1.setFromRotationMatrix(mB.copy(hand).setPosition(0, 0, 0)); q2.copy(q0).invert().multiply(q1); if (q2.w < 0) q2.set(-q2.x, -q2.y, -q2.z, -q2.w);
     const twist = 2 * Math.atan2(q2.x * bFore.x + q2.y * bFore.y + q2.z * bFore.z, q2.w);
@@ -116,8 +129,9 @@ export class Arm {
     } else if (time > this.tapNext) { this.tapNext = time + 9 + ((Math.sin(time * 91.7 + this.side) * 0.5 + 0.5) * 14); if (this.p < 0 && Math.abs(state.accel[0]) < 1.5) { this.tap = 0; this.tapFinger = Math.sin(time * 57.1) > 0.35 ? 1 : 0; } }
     const sway = Math.sin(time * 0.9 + this.side * 1.7) * 0.004;
     for (let i = 0; i < joints.length; i++) {
-      const j = joints[i]!, m = this.bones[j.bone]!, stagger = i < 3 ? open : clamp(open * 1.25 - ((((i - 3) / 3) | 0) * 0.08), 0, 1);
+      const j = joints[i]!, m = this.bones[j.bone]!, stagger = i < 3 ? open : clamp(open * 1.25 - ((((i - 3) / 3) | 0) * 0.08), 0, ht ? 1.6 : 1);
       mA.makeRotationAxis(j.axis, j.open * stagger + j.tight * tight * (1 - open) + ex[i]! + (i > 2 ? sway * open : 0));
+      if (i === 0 && fr > 0) mA.premultiply(mB.makeRotationAxis(thumbRest.axis, thumbRest.angle * 0.62 * fr * (1 - clamp(open - 1, 0, 1))));
       tmpA.copy(j.o).applyMatrix4(mA); mA.setPosition(j.o.x - tmpA.x, j.o.y - tmpA.y, j.o.z - tmpA.z);
       m.multiplyMatrices(this.bones[j.parent]!, mA);
     }
@@ -130,10 +144,10 @@ export class Arm {
 
 /** Hand-over logic: a hand that leaves its comfortable arc re-grips while the other one holds. */
 export class ArmsRig {
-  readonly arms = [new Arm(0), new Arm(1)] as const; private lean = new Lean(); private vel = new Spring(); private last = 0; private still = 0; private first = true;
+  readonly arms = [new Arm(0), new Arm(1)] as const; private lean = new Lean(); private vel = new Spring(); private last = 0; private still = 0; private first = true; private spine = new THREE.Matrix4();
   /** Limits a new grip so that the two thumbs never overlap on the rim. */
   private clear(i: number, theta: number, turn: number) { const o = this.arms[1 - i]!; return Math.min(theta, -(o.g + o.sgn * turn) - 0.98); }
-  update(state: MowerState, dt: number, time: number) {
+  update(state: MowerState, dt: number, time: number, pose: BodyPose | null = null) {
     const turn = state.wheelTurn, d = Math.max(1e-4, dt);
     if (this.first) { this.first = false; this.last = turn; for (const a of this.arms) a.snap(turn); }
     const rate = (turn - this.last) / d; this.last = turn; const w = this.vel.to(clamp(rate, -9, 9), 22, d); this.still = Math.abs(w) < 0.12 ? this.still + d : 0;
@@ -145,6 +159,6 @@ export class ArmsRig {
         const a = this.arms[i]!, th = this.clear(i, REST, turn); if (Math.abs(a.offset(turn)) > (Math.abs(turn) < 0.12 ? 0.14 : COMFORT - 0.02) && Math.abs(a.offset(turn) - (th - REST)) > 0.1) { a.regrip(th, turn); this.still = 0.25; break; }
       }
     }
-    this.lean.update(state, d, time); this.arms[0].solve(state, d, time, this.lean.spine); this.arms[1].solve(state, d, time, this.lean.spine);
+    this.lean.update(state, d, time); const spine = pose && pose.weight > 0 ? mixSpine(this.lean.spine, pose, this.spine) : this.lean.spine; this.arms[0].solve(state, d, time, spine, pose); this.arms[1].solve(state, d, time, spine, pose);
   }
 }

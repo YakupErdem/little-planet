@@ -7,12 +7,11 @@ import type { F } from '../arms/sdf.ts';
 import { compact, gradient, largest, project, surfaceNets } from '../arms/mesher.ts';
 import { add, cross, dot, len, lerp, mul, norm, sub, type RV, type V } from '../arms/vec.ts';
 import { ANKLE, BOOT, KNEE } from './anatomy.ts';
+import { buckle, cast, empty, strip, type Mesh } from './strip.ts';
 import { beardAt, BELT_Y, boot, denim, EYE, head, scalpAt, shirt, shirtBody, waistBase } from './field.ts';
 
 const fast = process.argv.includes('--fast'); await MeshoptSimplifier.ready;
-export interface Mesh { pos: number[]; nor: number[]; idx: number[]; uv: number[]; a: number[]; b: number[]; c: number[]; w: number[] }
-const empty = (): Mesh => ({ pos: [], nor: [], idx: [], uv: [], a: [], b: [], c: [], w: [] });
-const all: F = (x, y, z) => { let d = 1e9; if (y > 700) d = shirt(x, y, z); if (y < 790) d = Math.min(d, denim(x, y, z)); if (y < 540) d = Math.min(d, boot(x, y, z)); if (y > 1120) d = Math.min(d, head(x, y, z)); return d; };
+export const all: F = (x, y, z) => { let d = 1e9; if (y > 700) d = shirt(x, y, z); if (y < 790) d = Math.min(d, denim(x, y, z)); if (y < 540) d = Math.min(d, boot(x, y, z)); if (y > 1120) d = Math.min(d, head(x, y, z)); return d; };
 const DIRS: V[] = []; for (let i = 0; i < 14; i++) { const z = Math.sqrt((i + 0.5) / 14), r = Math.sqrt(1 - z * z), a = i * 2.39996; DIRS.push([r * Math.cos(a), r * Math.sin(a), z]); }
 function frame(g: RV): [V, V] { const t = norm(Math.abs(g[0]) < 0.8 ? cross(g, [1, 0, 0]) : cross(g, [0, 1, 0])); return [t, cross(g, t)]; }
 function ambient(p: RV, g: RV, hs: readonly number[]) { const [t, u] = frame(g); let ao = 0; for (const d of DIRS) { const q = add(add(mul(g, d[2]), t, d[0]), u, d[1]); let v = 1; for (const h of hs) v = Math.min(v, clamp(all(p[0] + q[0] * h, p[1] + q[1] * h, p[2] + q[2] * h) / (h * 0.6))); ao += v; } return ao / DIRS.length; }
@@ -50,18 +49,7 @@ const leatherM = build('boots', boot, [-430, 296, -300], [430, 520, 30], 1.9, 10
 }, 2);
 
 // ---- belt and braces: strips laid over the cloth ------------------------------------------------------
-function strip(path: V[], half: number, thick: number, id: number, weights: (p: V) => number[], f: F, closed = false): Mesh {
-  const m = empty(), n = path.length, R = 9, cols: V[][] = [], lifts: number[] = [], nr: V[] = [], side: V[] = [];
-  for (let i = 0; i < n; i++) { const a = path[closed ? (i + n - 1) % n : Math.max(0, i - 1)]!, b = path[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!, t = norm(sub(b, a)); let g = gradient(f, ...path[i]!, 12); g = norm(add(g, t, -dot(g, t))); nr.push(g); side.push(cross(t, g)); }
-  for (let i = 0; i < n; i++) { let l = -99; for (let k = -3; k <= 3; k++) { let p = add(path[i]!, side[i]!, (k / 3) * half); p = add(p, nr[i]!, 30); let t = 0; for (let q = 0; q < 40; q++) { const d = f(p[0], p[1], p[2]); if (d < 0.1 || t > 60) break; p = add(p, nr[i]!, -d * 0.8); t += d * 0.8; } l = Math.max(l, 30 - t); } lifts.push(l); }
-  const at = (i: number) => (closed ? (i + 2 * n) % n : Math.min(n - 1, Math.max(0, i))), hi = lifts.map((_, i) => Math.max(...[-2, -1, 0, 1, 2].map((k) => lifts[at(i + k)]!))), sm = hi.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].reduce((s, k) => s + hi[at(i + k)]!, 0) / 7);
-  const sec: [number, number][] = [[-1, -0.6], [-1, 0.55], [-0.94, 1], [-0.5, 1.12], [0, 1.15], [0.5, 1.12], [0.94, 1], [1, 0.55], [1, -0.6]]; let v = 0;
-  for (let i = 0; i < n + (closed ? 1 : 0); i++) { const k = at(i), col: V[] = []; if (i) v += len(sub(path[at(i)]!, path[at(i - 1)]!)); for (const [s, h] of sec) { const p = add(add(path[k]!, side[k]!, s * half), nr[k]!, sm[k]! + 0.4 + h * thick); col.push(p); const e = norm(add(mul(nr[k]!, Math.abs(s) > 0.97 ? 0.35 : 1), side[k]!, Math.abs(s) > 0.9 ? Math.sign(s) * 0.8 : s * 0.12)); m.pos.push(...p); m.nor.push(...e); m.uv.push(s * half * 1e-3, v * 1e-3); m.a.push(0.92, Math.abs(s) > 0.9 ? 0.6 : 0.15 + 0.2 * Math.max(0, perlin(v * 0.03, id * 9, 1)), 0.15, id); m.b.push(0, 0, 0, 0); m.c.push(0, 0, 0, 0); m.w.push(...weights(p)); } cols.push(col); }
-  for (let i = 0; i + 1 < cols.length; i++) for (let j = 0; j + 1 < R; j++) { const a = i * R + j, tri = (x: number, y: number, z: number) => { const P = (q: number): V => [m.pos[q * 3]!, m.pos[q * 3 + 1]!, m.pos[q * 3 + 2]!], c = cross(sub(P(y), P(x)), sub(P(z), P(x))); if (c[0] * m.nor[x * 3]! + c[1] * m.nor[x * 3 + 1]! + c[2] * m.nor[x * 3 + 2]! > 0) m.idx.push(x, y, z); else m.idx.push(x, z, y); }; tri(a, a + 1, a + R); tri(a + 1, a + R + 1, a + R); }
-  return m;
-}
 const girdle: F = (x, y, z) => { const j = denim(x, y, z), front = smoothstep(500, 400, z); return Math.min(shirt(x, y, z), waistBase(x, y, z) - 2, j + 40 * front) + clamp(-j * 3, 0, 26) * front; }; // over the jeans behind, sinking out of sight where the lap folds up
-const cast = (f: F, o: V, d: V): V => { let p = o; for (let i = 0; i < 80; i++) { const v = f(p[0], p[1], p[2]); if (v < 0.1) break; p = add(p, d, v * 0.8); } return p; };
 const belt: V[] = []; for (let i = 0; i < 84; i++) { const a = (i / 84) * Math.PI * 2, d: V = [Math.sin(a), 0, -Math.cos(a)]; belt.push(cast(girdle, [d[0] * 260, BELT_Y - 6 * Math.cos(a), 500 + d[2] * 230], [-d[0], 0, -d[2]])); }
 append(leatherM, strip(belt, 16.5, 2.4, 0.5, torsoW, girdle, true));
 for (const s of [-1, 1]) {
@@ -71,10 +59,7 @@ for (const s of [-1, 1]) {
   for (let it = 0; it < 6; it++) for (let i = 1; i < 65; i++) pts[i] = lerp(pts[i]!, lerp(pts[i - 1]!, pts[i + 1]!, 0.5), 0.5);
   append(leatherM, strip(pts, 14.5, 1.1, 0.75, torsoW, shirtBody));
 }
-{ // buckle: rounded brass frame on the belt front
-  const c = belt[0]!, m = empty(), N = 40, M = 8; for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, sx = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.5 * 25, sy = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.5 * 20.5, q: V = [c[0] + sx, c[1] + sy, c[2] - 7.5 + sx * sx * 0.004], o = norm([Math.cos(a), Math.sin(a), 0]); for (let j = 0; j <= M; j++) { const b = (j / M) * Math.PI * 2, n: V = [o[0] * Math.cos(b), o[1] * Math.cos(b), Math.sin(b)]; m.pos.push(...add(q, n, 2.3)); m.nor.push(...n); m.uv.push(0, 0); m.a.push(1, 0.5, 0.2, 1); m.b.push(0, 0, 0, 0); m.c.push(0, 0, 0, 0); m.w.push(...torsoW(q)); if (i < N && j < M) { const k = i * (M + 1) + j; m.idx.push(k, k + M + 1, k + 1, k + 1, k + M + 1, k + M + 2); } } }
-  append(leatherM, m);
-}
+append(leatherM, buckle(belt[0]!, torsoW));
 
 // ---- head -----------------------------------------------------------------------------------------------
 const headM = build('head', head, [-110, 1108, 350], [110, 1402, 612], 1.35, 12000, (p, g) => {

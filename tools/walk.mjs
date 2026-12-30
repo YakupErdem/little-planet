@@ -1,0 +1,33 @@
+/** Physical checks of the man on foot, without looking: feet planted, no sinking, collisions, a lap round the planet, both sides of the mower.   node tools/walk.mjs [--url ...] */
+import { chromium } from 'playwright';
+const ui = process.argv.indexOf('--url'), url = ui < 0 ? 'http://localhost:5188/' : process.argv[ui + 1];
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--mute-audio'] }), page = await b.newPage({ viewport: { width: 320, height: 200 } }); const errs = new Set(); let bad = 0;
+page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text().slice(0, 300)); }); page.on('pageerror', (e) => errs.add('PAGEERROR ' + String(e.stack ?? e).slice(0, 500)));
+await page.goto(`${url}?test&q=low`); await page.waitForFunction(() => window.__ready, null, { timeout: 60000 });
+const r = await page.evaluate(async () => {
+  const a = window.__app, w = a.world.walker, p = a.physics, out = {}; a.dynamicResolution = false; a.debug.freeze(true); a.attract = false; a.rig.set({ mode: 'first', yaw: 0, pitch: -13 });
+  const V = p.pos.constructor, dt = 1 / 60, H = { m: { x: 0, z: 0, run: false, crouch: false, jump: false } }; let yaw = null;
+  const sim = (n, each) => { for (let i = 0; i < n; i++) { a.script = null; Object.assign(H.m, H.m); p.update(dt, { throttle: 0, steer: 0, brake: true, boost: false }); a.world.preCamera(dt, dt, H.m, a.rig.yaw * Math.PI / 180, a.rig.pitch * Math.PI / 180, yaw); each?.(i); } };
+  const eye = new V(), last = new V(); let maxJump = 0, first = true; const track = () => { if (w.view < 1) return; eye.copy(w.eye); if (!first) maxJump = Math.max(maxJump, eye.distanceTo(last) / dt); last.copy(eye); first = false; };
+  const home = p.pos.clone(), q0 = p.quat.clone();
+  sim(60); out.off = a.mount(); let n = 0; while (w.mode === 'halt' && n++ < 60) sim(1); home.copy(p.pos); q0.copy(p.quat); n = 0; while (w.mode !== 'walk' && n++ < 400) sim(1, track); out.exitSeconds = n / 60; out.exitEyeSpeed = maxJump; out.side = w.side; out.mowerMoved = p.pos.distanceTo(home);
+  // planted feet must not slide
+  const slide = (cmd, sec) => { Object.assign(H.m, { x: 0, z: 0, run: false, crouch: false, jump: false }, cmd); const over = { front: 0, back: 0 }; let frames = 0, worst = 0, reach = 0, hipMin = 9, hipMax = 0, travelled = 0; const pf = w.feet.map((f) => ({ p: f.p.clone(), planted: f.planted })), prev = w.pos.clone(); sim(sec * 60, () => { travelled += w.pos.distanceTo(prev); prev.copy(w.pos); w.feet.forEach((f, i) => { if (f.planted && pf[i].planted) worst = Math.max(worst, f.p.distanceTo(pf[i].p)); pf[i].p.copy(f.p); pf[i].planted = f.planted; const L = w.pose.legs[i].ankle, hx = i ? 0.092 : -0.092, d = Math.hypot(L.x - hx, L.y - 0.692, L.z - 0.5); if (f.planted && w.air <= 0) { reach = Math.max(reach, d); if (d > 0.84) { over[L.z < 0.5 ? "front" : "back"]++; } frames++; } }); hipMin = Math.min(hipMin, w.sHip.x); hipMax = Math.max(hipMax, w.sHip.x); }); return { over, frames, slideMm: +(worst * 1000).toFixed(2), reach: +reach.toFixed(3), hip: [+hipMin.toFixed(3), +hipMax.toFixed(3)], metres: +travelled.toFixed(2), speed: +w.speed.toFixed(2) }; };
+  out.walk = slide({ z: 1 }, 4); out.run = slide({ z: 1, run: true }, 4); out.crouch = slide({ z: 1, crouch: true }, 3); out.strafe = slide({ x: 1 }, 3); out.back = slide({ z: -1 }, 3); out.idle = slide({}, 3);
+  let top = 0; H.m.jump = true; sim(1); H.m.jump = false; sim(60, () => { top = Math.max(top, w.air); }); out.jump = { top, grounded: w.grounded };
+  // round the world: keep going, count the angle covered, never leave the ground, never stop for good
+  H.m = { x: 0, z: 1, run: true, crouch: false, jump: false }; let ang = 0, stuck = 0, worstStuck = 0, turn = 0; const pr = w.pos.clone().normalize(), c = new V(); let bads = 0;
+  for (let k = 0; k < 60 * 75; k++) { sim(1); c.copy(w.pos).normalize(); const d = c.angleTo(pr); ang += d; pr.copy(c); if (w.speed < 0.4) { stuck++; w.turn(0.03, 0); turn++; } else stuck = 0; worstStuck = Math.max(worstStuck, stuck); if (!isFinite(w.eye.x) || Math.abs(w.eye.length() - 23.5) > 1.6) bads++; }
+  out.lap = { metres: ang * 22, circumference: 138.2, worstStuckFrames: worstStuck, turned: turn, badFrames: bads };
+  // walk into the parked mower from all round; never closer than the hull allows
+  const inv = p.quat.clone().invert(); let deepest = 9; for (let s = 0; s < 12; s++) { const an = s / 12 * 6.283, d = new V(Math.cos(an) * 2, 0, Math.sin(an) * 2.4).applyQuaternion(p.quat).add(p.pos); w.pos.copy(d).setLength(22); w.vel.set(0, 0, 0); H.m = { x: 0, z: 0 }; sim(2); const to = p.pos.clone().sub(w.pos); w.lookYaw = w.angleOf(to); w.bodyYaw = w.lookYaw; H.m = { x: 0, z: 1, run: s % 2 > 0 }; sim(120, () => { const l = w.pos.clone().sub(p.pos).applyQuaternion(inv), hw = l.z < -0.36 ? 0.4 : l.z < 0.22 ? 0.57 : 0.5; if (l.z > -1 && l.z < 0.95) deepest = Math.min(deepest, Math.abs(l.x) - hw); }); }
+  out.hullClearance = deepest; out.mowerMoved2 = p.pos.distanceTo(home) + p.quat.angleTo(q0);
+  // climb on from the right side
+  const spot = new V(0.86, 0, -0.09).applyQuaternion(p.quat).add(p.pos).setLength(22); w.pos.copy(spot); w.vel.set(0, 0, 0); H.m = { x: 0, z: 0 }; w.lookYaw = w.bodyYaw = 0; sim(60); out.canEnter = w.canEnter(p); out.on = a.mount(); n = 0; maxJump = 0; first = true; while (w.mode !== 'seat' && n++ < 500) sim(1, track); out.enterSeconds = n / 60; out.enterEyeSpeed = maxJump; out.engine = p.engineOn; out.parked = p.parked;
+  w.pos.set(0, 0, 0); return out;
+});
+const ok = (n, c, d) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', n, JSON.stringify(d)); };
+ok('gets off in one go', r.off === 'off' && r.exitSeconds > 1.5 && r.exitSeconds < 2.6, r.exitSeconds); ok('no jump of the eyes getting off (m/s)', r.exitEyeSpeed < 2.6, r.exitEyeSpeed); ok('mower stays where it was', r.mowerMoved < 0.004 && r.mowerMoved2 < 0.004, [r.mowerMoved, r.mowerMoved2]);
+for (const k of ['walk', 'run', 'crouch', 'strafe', 'back', 'idle']) ok(`${k}: planted boots do not slide`, r[k].slideMm < 0.5 && r[k].reach < 0.86, r[k]); ok('jumps and lands', r.jump.top > 0.3 && r.jump.top < 0.6 && r.jump.grounded, r.jump);
+ok('all the way round the planet', r.lap.metres > 138.2 && r.lap.badFrames === 0, r.lap); ok('cannot walk into the mower', r.hullClearance > 0.15, r.hullClearance); ok('climbs on from the right', r.canEnter === 1 && r.on === 'on' && r.enterSeconds < 3.2 && r.engine && !r.parked, [r.canEnter, r.on, r.enterSeconds]); ok('no jump of the eyes getting on (m/s)', r.enterEyeSpeed < 2.8, r.enterEyeSpeed);
+for (const e of errs) console.log('CONSOLE', e); console.log(bad || errs.size ? 'FAILED' : 'all passed'); await b.close(); process.exit(bad ? 1 : 0);

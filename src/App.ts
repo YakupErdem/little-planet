@@ -20,6 +20,7 @@ import { MowerPhysics, setGrassLoad, type DriveInput } from './vehicle/MowerPhys
 import { CutMask } from './world/CutMask.ts';
 import { SITES } from './world/layout.ts';
 import { createTerrain } from './world/Terrain.ts';
+import type { WalkInput } from './player/walk/Walker.ts';
 import { World } from './world/World.ts';
 import { Soundscape, type AudioFrame } from './audio/index.ts';
 import { ecologyAt } from './core/baked.ts';
@@ -40,7 +41,10 @@ export class App {
   /** Menu state: the world runs, the player does not. */
   attract = true; paused = false; dynamicResolution = true; onFrame: (dt: number) => void = () => {};
   /** Scripted input for automated tests; null = real keyboard. */
-  script: Partial<DriveInput> | null = null; private fixedDt = 0;
+  script: Partial<DriveInput> | null = null; walkScript: Partial<WalkInput> | null = null; private walkIn: WalkInput = { x: 0, z: 0, run: false, crouch: false, jump: false };
+  /** Tracks of the boots for the mowing mask: heel, toe, pressure. */
+  private soles = [0, 1].map(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), w: 0, fwd: new THREE.Vector3() }));
+  private fixedDt = 0;
 
   constructor(canvasParent: HTMLElement, preset: PresetName) {
     const q = new URLSearchParams(location.search);
@@ -66,7 +70,7 @@ export class App {
     const trees = [SITES.apple, SITES.birchA, SITES.birchB, SITES.birchC, SITES.pineA, SITES.pineB, SITES.pineC, SITES.deadTree].map((x) => x.dir), p = this.physics;
     this.audio = new Soundscape({ oak: SITES.oak.dir, house: SITES.house.dir, trees, clothesline: SITES.clothesline.dir }); p.onBump = (k) => this.audio?.bump(k);
     this.af = { state: p.state, dt: 0, time: 0, listenerPos: this.camera.position, listenerForward: this.aDir, listenerUp: U.camUp.value, mowerPos: p.pos, mowerFwd: p.fwd, mowerUp: p.up, sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true };
-    this.physics.colliders = this.world.colliders; this.physics.place(SITES.start.dir, SITES.start.heading);
+    this.physics.colliders = this.world.walker.colliders = this.world.colliders; this.wireWalker(); this.physics.place(SITES.start.dir, SITES.start.heading);
     this.rig.set({ mode: 'orbit', shot: 0 }); this.tick(1 / 60, true);
     progress('Waiting for the light', 0.8); await breathe();
     const device = (r.backend as unknown as { device?: GPUDevice }).device, queue = new CompileQueue(device, Number(new URLSearchParams(location.search).get('lanes') ?? (isWebKit() ? 1 : 0)));
@@ -119,17 +123,20 @@ export class App {
     const live = !this.attract && !photo && i.enabled;
     d.throttle = live ? i.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) : 0; d.steer = live ? i.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) : 0; d.brake = live ? i.key('Space') : this.attract; d.boost = live && i.key('ShiftLeft', 'ShiftRight');
     if (this.script && !photo) Object.assign(d, this.script);
+    const wk = this.world.walker, wi = this.walkIn, foot = !wk.seated; if (wk.mode !== 'seat') { d.throttle = 0; d.steer = 0; d.brake = true; d.boost = false; s.bladesOn = false; }
+    wi.x = live ? i.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) : 0; wi.z = live ? i.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) : 0; wi.run = live && i.key('ShiftLeft', 'ShiftRight'); wi.crouch = live && i.key('ControlLeft', 'ControlRight', 'KeyX'); wi.jump = live && i.key('Space'); if (this.walkScript && !photo) Object.assign(wi, this.walkScript);
     if (sim > 0) p.update(sim, d);
-    this.cut.update(this.renderer, p.stamps, p.fwd, s.bladesOn && p.engineOn && s.bladeSpeed > 0.45 ? 1 : 0, sim);
+    this.cut.update(this.renderer, p.stamps, p.fwd, s.bladesOn && p.engineOn && s.bladeSpeed > 0.45 ? 1 : 0, sim, foot ? this.tracks() : undefined);
     const cutting = this.cut.fresh; setGrassLoad(cutting);
-    this.world.preCamera(sim, dt);
-    this.rig.update(dt, p, i, null);
+    let camYaw: number | null = null; if (foot && this.rig.mode !== 'first') { this.camera.getWorldDirection(this.aDir); camYaw = wk.angleOf(this.aDir); }
+    this.world.preCamera(sim, dt, wi, this.rig.yaw * (Math.PI / 180), this.rig.pitch * (Math.PI / 180), camYaw); if (foot && wk.seated) this.rig.adopt(wk.lookYaw, wk.lookPitch);
+    this.rig.update(dt, p, i, wk);
     const c = this.camera; c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert();
     U.camPos.value.copy(c.position); U.camUp.value.copy(c.position).normalize(); U.camDip.value = Math.acos(Math.min(1, (R - 0.1) / c.position.length()));
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); U.prevViewProj.value.copy(warm || this.rig.cut ? this.vp : U.viewProj.value); U.viewProj.value.copy(this.vp);
     U.mowerPos.value.copy(p.pos); U.mowerFwd.value.copy(p.fwd); U.mowerRight.value.copy(p.right); U.mowerVel.value.copy(p.vel); U.bladeSpin.value = s.bladeSpeed;
     const e = sunElevationAt(c.position) * (180 / Math.PI); U.night.value = THREE.MathUtils.smoothstep(-e, 4, 24);
-    this.focus.copy(p.pos); if (c.position.distanceTo(p.pos) > 6) this.focus.copy(c.position).setLength(R); this.key.update(this.focus);
+    this.focus.copy(foot ? wk.pos : p.pos); if (c.position.distanceTo(this.focus) > 6) this.focus.copy(c.position).setLength(R); this.key.update(this.focus);
     if (dt > 0 && !this.rig.cut && !warm) this.camVel.copy(c.position).sub(this.camPrev).divideScalar(dt); else this.camVel.set(0, 0, 0); if (this.camVel.lengthSq() > 900) this.camVel.set(0, 0, 0); this.camPrev.copy(c.position);
     this.sky.position.copy(c.position); this.sky.updateMatrixWorld(); this.grass.update(c);
     this.world.update(sim, dt, c, e, cutting, this.rig.mode === 'first' && !photo);
@@ -144,6 +151,16 @@ export class App {
       f.surface.gravel = s.onGravel; f.surface.soil = ecologyAt(m.x / l, m.y / l, m.z / l, 0); f.firstPerson = this.rig.mode === 'first' && !photo; this.audio.update(f);
     }
     if (!warm) this.onFrame(dt);
+  }
+
+  private tracks() {
+    this.world.walker.feet.forEach((f, i) => { const s = this.soles[i]!; s.a.copy(f.p).addScaledVector(f.fwd, -0.035); s.b.copy(f.p).addScaledVector(f.fwd, 0.105); s.fwd.copy(f.fwd); s.w = f.w * (1 - Math.min(1, f.lift * 14)); }); return this.soles;
+  }
+  /** Get off the machine, or back on. Returns what happened, for the caption. */
+  mount(): 'off' | 'on' | 'blocked' | 'far' | 'busy' { const w = this.world.walker; if (w.seated) return w.mode === 'halt' ? 'busy' : w.leave(this.physics) ? 'off' : 'blocked'; if (w.busy) return 'busy'; return w.enter(this.physics) ? 'on' : 'far'; }
+  private wireWalker() {
+    const w = this.world.walker, p = this.physics;
+    w.onMount = (what, side) => { if (what === 'leave') { p.engineOn = false; this.audio?.ignition(false); } else if (what === 'push') p.nudge(-0.05, side * -0.12); else if (what === 'ground') p.nudge(-0.1, side * -0.05); else if (what === 'plate') p.nudge(0.07, side * 0.22); else if (what === 'sit') p.nudge(0.13, side * -0.08); else if (what === 'seated') { p.engineOn = true; this.audio?.ignition(true); } };
   }
 
   /** Test hooks used by tools/play.mjs. */

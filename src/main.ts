@@ -1,8 +1,10 @@
 /** Page entry: wires the app, the interface, the controls and the sound together. */
+import { Vector3 } from 'three/webgpu';
 import { App } from './App.ts';
 import { PRESETS, type PresetName } from './core/quality.ts';
 import type { Action } from './core/Input.ts';
 import { Interface } from './ui/Interface.ts';
+import { PRESET_NAMES, SOLAR_NAMES } from './weather/WeatherManager.ts';
 
 const q = new URLSearchParams(location.search), store = { get: (k: string) => { try { return localStorage.getItem(`little-planet:${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`little-planet:${k}`, v); } catch { /* private window */ } } };
 const pick = q.get('q') ?? store.get('quality') ?? ('gpu' in navigator ? 'high' : 'medium'), preset = (pick in PRESETS ? pick : 'high') as PresetName;
@@ -14,17 +16,22 @@ const CAMERA = { first: 'In the seat', third: 'Following behind', orbit: 'Watchi
 function resume() {
   const again = playing; playing = true; ui.closeMenu(); app.attract = false; app.input.enabled = true;
   if (!again) app.rig.set({ mode: 'first', yaw: 0, pitch: -13 });
-  void app.audio?.start().then(() => app.audio?.setMuted(!sound)); app.audio?.ignition(true); app.renderer.domElement.focus();
+  void app.audio?.start().then(() => app.audio?.setMuted(!sound)); app.audio?.ignition(app.physics.engineOn); app.renderer.domElement.focus();
   void Promise.resolve(app.renderer.domElement.requestPointerLock?.()).catch(() => {});
   if (!again) ui.say('W to roll forward, mouse to look around', 'E lowers the blades', 'Follow the ruts and the light will change');
 }
 function pause() { if (!playing || app.attract) return; app.attract = true; app.input.enabled = false; if (document.pointerLockElement) document.exitPointerLock(); ui.openMenu(true); }
+const look = new Vector3(); let walked = false;
 const act: Record<Action, () => void> = {
   camera: () => { if (app.rig.photo) return; app.rig.cycle(); ui.say(CAMERA[app.rig.mode]); },
-  blades: () => { const s = app.physics.state; s.bladesOn = !s.bladesOn; ui.say(s.bladesOn ? 'Blades down' : 'Blades up'); },
+  blades: () => { if (!app.world.walker.seated) return; const s = app.physics.state; s.bladesOn = !s.bladesOn; ui.say(s.bladesOn ? 'Blades down' : 'Blades up'); },
   lights: () => { const s = app.physics.state; s.headlights = !s.headlights; ui.say(s.headlights ? 'Headlights on' : 'Headlights off'); },
   photo: () => { ui.say(app.rig.togglePhoto() ? 'Photo mode. WASD and Space to move, wheel to zoom, P to return' : CAMERA[app.rig.mode]); },
-  reset: () => { app.physics.recover(); ui.say('Back on its wheels'); },
+  reset: () => { if (!app.world.walker.seated) return; app.physics.recover(); ui.say('Back on its wheels'); },
+  mount: () => { if (app.rig.photo) return; const r = app.mount(); if (r === 'blocked') ui.say('No room to step down here'); else if (r === 'far') ui.say('The mower is too far away'); else if (r === 'off' && !walked) { walked = true; ui.say('WASD to walk, Shift to run', 'Space jumps, Ctrl crouches', 'F beside the mower to climb back on'); } },
+  weather: () => ui.say(PRESET_NAMES[app.weather.next()]),
+  sun: () => { app.camera.getWorldDirection(look); ui.say(SOLAR_NAMES[app.weather.nextSolar(app.camera.position, look)]); },
+  panel: () => {},
   hud: () => ui.toggleCaptions(), stats: () => ui.toggleStats(), menu: pause,
 };
 app.input.onAction = (a) => act[a]();

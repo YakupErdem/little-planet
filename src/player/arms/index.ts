@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { Asset } from '../../core/asset.ts';
 import type { MowerState } from '../../vehicle/spec.ts';
+import type { BodyPose } from '../pose.ts';
 import { armData, preloadArms } from './data.ts';
 import { createClothMaterial } from './cloth.ts';
 import { buildHair, createHairMaterial } from './hair.ts';
@@ -15,7 +16,7 @@ export { preloadArms };
 
 export interface ArmsAsset extends Asset {
   /** Call once per frame. `object` must be parented to the mower chassis (same axes and origin as spec.ts). */
-  pose(state: MowerState, dt: number, time: number): void;
+  pose(state: MowerState, dt: number, time: number, body?: BodyPose | null): void;
   /** Resolves when the meshes are attached (immediately if preloadArms() was awaited before). */
   ready: Promise<void>;
 }
@@ -38,5 +39,5 @@ export function createArms(): ArmsAsset {
     tick = wm.set;
   };
   const ready = armData ? Promise.resolve(build()) : preloadArms().then(build);
-  return { object, ready, pose(state, dt, time) { rig.update(state, dt, time); rig.arms[0].write(bones[0]!); rig.arms[1].write(bones[1]!); const w = rig.arms[0].bones[B.foreC]!; for (let i = 0; i < watch.length; i++) { watch[i]!.matrix.copy(w); watch[i]!.matrixWorldNeedsUpdate = true; } tick(time); } };
+  return { object, ready, pose(state, dt, time, body = null) { rig.update(state, dt, time, body); rig.arms[0].write(bones[0]!); rig.arms[1].write(bones[1]!); const w = rig.arms[0].bones[B.foreC]!; for (let i = 0; i < watch.length; i++) { watch[i]!.matrix.copy(w); watch[i]!.matrixWorldNeedsUpdate = true; } tick(time); } };
 }

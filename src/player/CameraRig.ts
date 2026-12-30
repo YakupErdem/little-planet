@@ -6,6 +6,7 @@ import { siteFrame } from '../core/sphere.ts';
 import { MOWER } from '../vehicle/spec.ts';
 import type { MowerPhysics } from '../vehicle/MowerPhysics.ts';
 import type { Input } from '../core/Input.ts';
+import type { Walker } from './walk/Walker.ts';
 
 export type CameraMode = 'first' | 'third' | 'orbit';
 const V = () => new THREE.Vector3(), DEG = Math.PI / 180;
@@ -31,13 +32,20 @@ export class CameraRig {
   cycle() { this.mode = this.mode === 'first' ? 'third' : this.mode === 'third' ? 'orbit' : 'first'; this.first = true; this.shotT = 0; }
   togglePhoto() { this.photo = !this.photo; if (this.photo) { this.pPos.copy(this.camera.position); this.pQuat.copy(this.camera.quaternion); this.fovPhoto = this.camera.fov; } else this.first = true; return this.photo; }
 
-  update(dt: number, p: MowerPhysics, input: Input, chassis: THREE.Object3D | null) {
+  /** Back in the seat after walking: keep looking where he looked. */
+  adopt(yaw: number, pitch: number) { this.yaw = this.tyaw = yaw / DEG; this.pitch = this.tpitch = pitch / DEG; }
+  private wdx = 0; private wdy = 0;
+  update(dt: number, p: MowerPhysics, input: Input, walker: Walker) {
     this.t += dt; const cam = this.camera, s = p.state; this.cut = this.first;
     if (this.photo) { this.first = false; return this.updatePhoto(dt, input); }
-    const sens = 0.075;
+    const sens = 0.075, foot = !walker.seated;
     if (this.mode === 'first') {
-      this.tyaw = THREE.MathUtils.clamp(this.tyaw - input.dx * sens, -155, 155); this.tpitch = THREE.MathUtils.clamp(this.tpitch - input.dy * sens, -72, 62);
-      const k = 1 - Math.exp(-dt * 22); this.yaw += (this.tyaw - this.yaw) * k; this.pitch += (this.tpitch - this.pitch) * k;
+      const k = 1 - Math.exp(-dt * 22);
+      if (foot) { // on his feet the neck belongs to the walker; the seat only lends its view while he gets off or on
+        this.wdx += input.dx; this.wdy += input.dy; const mx = this.wdx * k, my = this.wdy * k; this.wdx -= mx; this.wdy -= my; walker.turn(-mx * sens * DEG, -my * sens * DEG);
+        if (walker.view >= 1) { cam.position.copy(walker.eye); cam.quaternion.copy(walker.eyeQuat); this.lens(62, dt); this.first = false; return; }
+      } else { this.tyaw = THREE.MathUtils.clamp(this.tyaw - input.dx * sens, -155, 155); this.tpitch = THREE.MathUtils.clamp(this.tpitch - input.dy * sens, -72, 62); }
+      this.yaw += (this.tyaw - this.yaw) * k; this.pitch += (this.tpitch - this.pitch) * k;
       // the head rides the seat but the neck filters most of the roll and pitch
       this.up.copy(p.pos).normalize(); const quat = p.quat;
       this.refFwd.copy(p.fwd).addScaledVector(this.up, -p.fwd.dot(this.up)).normalize(); this.a.crossVectors(this.refFwd, this.up); this.b.copy(this.refFwd).negate();
@@ -48,20 +56,21 @@ export class CameraRig {
       // leaning and turning moves the eyes around the neck, not around a point
       const ly = this.yaw * DEG, lp = this.pitch * DEG;
       this.a.set(MOWER.eye[0] + o.x - Math.sin(ly) * 0.085, MOWER.eye[1] + o.y + br * 0.0022 + s.shake[1] * 0.35 + Math.sin(lp) * 0.05, MOWER.eye[2] + o.z - (Math.cos(ly) - 1) * 0.03 - Math.max(0, -Math.sin(lp)) * 0.05);
-      cam.position.copy(this.a.applyQuaternion(quat).add(p.pos)); void chassis;
+      cam.position.copy(this.a.applyQuaternion(quat).add(p.pos));
       const n1 = Math.sin(this.t * 0.37) * 0.35 + Math.sin(this.t * 0.83 + 2) * 0.2, n2 = Math.sin(this.t * 0.29 + 1) * 0.3 + br * 0.1; // unconscious drift
       this.e.set((this.pitch + n2 * 0.55 + s.shake[0] * 28) * DEG, (this.yaw + n1 * 0.6) * DEG - s.wheelTurn * 0.045, (-s.accel[1] * 0.35 + n1 * 0.25) * DEG);
       cam.quaternion.copy(this.qBody).multiply(this.q.setFromEuler(this.e)); this.lens(58, dt);
+      if (walker.view > 0) { cam.position.lerp(walker.eye, walker.view); cam.quaternion.slerp(walker.eyeQuat, walker.view); }
     } else {
-      this.up.copy(p.pos).normalize(); this.a.copy(p.pos).addScaledVector(p.up, this.mode === 'third' ? 0.78 : 0.62).addScaledVector(p.fwd, 0.05);
-      if (this.first) { this.pivot.snap(this.a); this.refFwd.copy(p.fwd); } const piv = this.pivot.step(this.a, this.mode === 'third' ? 11 : 9, dt);
+      this.up.copy(p.pos).normalize(); this.a.copy(p.pos).addScaledVector(p.up, this.mode === 'third' ? 0.78 : 0.62).addScaledVector(p.fwd, 0.05); const heading = foot ? walker.fwd : p.fwd; if (foot) { this.up.copy(walker.pos).normalize(); this.a.copy(walker.pos).addScaledVector(this.up, 1.12 + walker.air * 0.7); }
+      if (this.first) { this.pivot.snap(this.a); this.refFwd.copy(heading); } const piv = this.pivot.step(this.a, this.mode === 'third' ? 11 : 9, dt);
       let az: number, el: number, d: number, fov: number;
       if (this.mode === 'third') {
         this.oyaw += input.dx * sens; this.opitch = THREE.MathUtils.clamp(this.opitch + input.dy * sens, 1, 74); this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(input.wheel * 0.0008), 1.7, 9);
-        this.refFwd.lerp(p.fwd, 1 - Math.exp(-dt * 2.6)); az = 180 + this.oyaw; el = this.opitch; d = this.dist; fov = 44;
+        if (!foot) this.refFwd.lerp(p.fwd, 1 - Math.exp(-dt * 2.6)); /* a walker turns toward the camera's idea of forward, not the camera toward him */ az = 180 + this.oyaw; el = this.opitch; d = this.dist; fov = 44;
       } else {
         this.shotT += dt; let S = SHOTS[this.shot]!; if (this.shotT > S.t) { this.shot = (this.shot + 1) % SHOTS.length; this.shotT = 0; S = SHOTS[this.shot]!; this.cut = true; this.pivot.snap(this.a); }
-        this.oyaw += input.dx * sens; az = S.az + S.drift * this.shotT + this.oyaw; el = THREE.MathUtils.clamp(S.el + input.dy * 0, 1, 80); d = S.dist; fov = S.fov; this.refFwd.lerp(p.fwd, 1 - Math.exp(-dt * 1.4));
+        this.oyaw += input.dx * sens; az = S.az + S.drift * this.shotT + this.oyaw; el = THREE.MathUtils.clamp(S.el + input.dy * 0, 1, 80); d = S.dist; fov = S.fov; this.refFwd.lerp(heading, 1 - Math.exp(-dt * 1.4));
       }
       this.refFwd.addScaledVector(this.up, -this.refFwd.dot(this.up)).normalize(); this.b.crossVectors(this.refFwd, this.up); const A = az * DEG, E = el * DEG;
       this.c.copy(this.refFwd).multiplyScalar(Math.cos(A) * Math.cos(E)).addScaledVector(this.b, Math.sin(A) * Math.cos(E)).addScaledVector(this.up, Math.sin(E));
