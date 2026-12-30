@@ -68,7 +68,7 @@ const MOON_TINT = [0.62, 0.78, 1] as const;
 export const ambientAt = /*@__PURE__*/ Fn(([pos, n]: N) => {
   const up = normalize(pos), e = sunElevEff(up);
   // A few metres beyond the terminator the ground still faces the bright sky the viewer sees above it. Part of that light reaches it.
-  const lit = e.add(max(sunElevEff(normalize(U.camPos)).sub(e), 0).mul(smoothstep(0.06, -0.12, e)).mul(0.5));
+  const lit = e.add(max(sunElevEff(normalize(U.camPos)).sub(e), 0).mul(smoothstep(0.06, -0.12, e)).mul(0.5)).add(W.overcast.mul(0.16).mul(smoothstep(0.1, -0.1, e)).mul(smoothstep(-0.9, -0.3, e))); // a closed deck passes daylight sideways, past the terminator
   const uvw = vec3(tc(acos(azCos(n, up, U.sunDir)).div(Math.PI), IRR_DIM.az), tc(dot(n, up).mul(0.5).add(0.5), IRR_DIM.n), tc(sunU(lit), IRR_DIM.sun));
   const raw = texture3D(baked.irr, uvw, float(0)).rgb.mul(U.sunE);
   // light that has bounced between sunlit surfaces before it reaches the shade: brighter and closer to white than the bare sky
@@ -79,7 +79,7 @@ export const ambientAt = /*@__PURE__*/ Fn(([pos, n]: N) => {
   const l = dot(raw, vec3(0.2126, 0.7152, 0.0722)), grey = mix(vec3(l).mul(vec3(0.93, 1, 1.07)), raw, 0.22).mul(dot(n, up).mul(0.42).add(0.72));
   const flash = vec3(0.72, 0.82, 1).mul(W.flash.mul(dot(n, W.flashDir).mul(0.45).add(0.75).max(0.2)));
   const dusk = vec3(0.36, 0.56, 1.15).mul(dot(n, up).mul(0.42).add(0.58)).mul(W.dusk.mul(0.042));
-  return mix(day, grey, W.overcast).add(night.mul(W.overcast.mul(-0.6).add(1))).add(dusk).mul(W.ambient).add(flash);
+  return mix(day, grey, W.overcast).add(night.mul(W.overcast.mul(0.35).add(1))).add(dusk).mul(W.ambient).add(flash);
 });
 
 /** Sky radiance (no sun disc, no clouds) in direction `d` for an observer whose local up is `up`. */

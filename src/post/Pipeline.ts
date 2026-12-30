@@ -99,7 +99,7 @@ export class Pipeline {
           h.addAssign(v.mul(w)); wt.addAssign(w); near.assign(select(e.lessThan(best), v, near)); best.assign(min(best, e));
         }
         h.assign(select(wt.greaterThan(0.05), h.div(max(wt, 1e-4)), near));
-        const camE = dot(normalize(U.camPos), U.sunDir); const past = smoothstep(0.08, -0.3, camE), late = W.afterglow.mul(smoothstep(-0.2, -0.5, camE)).toVar(), cool = dot(h.rgb, vec3(0.2126, 0.7152, 0.0722)); h.rgb.mulAssign(mix(vec3(1), vec3(0.72, 0.42, 0.24), past)); h.rgb.assign(mix(h.rgb, vec3(0.055, 0.11, 0.27).mul(cool), late)); // long after sunset the air itself is blue
+        const camE = dot(normalize(U.camPos), U.sunDir); const past = smoothstep(0.08, -0.3, camE), late = W.afterglow.mul(smoothstep(-0.2, -0.5, camE)).toVar(), cool = dot(h.rgb, vec3(0.2126, 0.7152, 0.0722)); h.rgb.mulAssign(mix(vec3(1), vec3(0.72, 0.42, 0.24), past)); h.rgb.assign(mix(h.rgb, vec3(0.93, 1, 1.09).mul(dot(h.rgb, vec3(0.2126, 0.7152, 0.0722))), W.overcast.mul(0.72)).mul(W.overcast.mul(past).mul(-0.45).add(1))); h.rgb.assign(mix(h.rgb, vec3(0.055, 0.11, 0.27).mul(cool), late)); // long after sunset the air itself is blue
         return vec4(base.rgb.mul(h.a).add(h.rgb), 1); })();
     }
     { const base = lit; lit = Fn(() => { const c = vec4(base).toVar(); If(W.rainbow.greaterThan(0.01), () => { const ray = worldAt(uv(), depth.sample(uv()).r).sub(U.camPos); c.rgb.addAssign(rainbow(normalize(ray), length(ray))); }); return c; })(); }

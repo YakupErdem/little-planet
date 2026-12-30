@@ -30,7 +30,7 @@ export function createSkyDome(clouds: Clouds): THREE.Mesh {
     sky.addAssign(star(120, 0.8).mul(2.6).add(star(230, 0.68).mul(1.6)).add(vec3(0.5, 0.56, 0.72).mul(band.mul(smoothstep(0.18, 0.55, mw)).mul(0.03))).mul(nightK.mul(horizonK)).mul(0.5));
     // sun disc with limb darkening; 0.53 degrees across
     const cs = dot(d, U.sunDir), r = sqrt(max(float(1).sub(cs.mul(cs)), 0)).div(0.0052), disc = smoothstep(1.05, 0.95, r).mul(cs.greaterThan(0)), limb = float(1).sub(float(0.55).mul(float(1).sub(sqrt(max(float(1).sub(r.mul(r)), 0)))));
-    const sunC = sunColorAt(U.camPos);
+    const sunC = sunColorAt(U.camPos).mul(W.sunAtt.mul(W.sunAtt)); // a closed deck hides the disc
     sky.addAssign(sunC.mul(disc.mul(limb).mul(210).add(exp(r.mul(-0.5)).mul(22)).add(exp(r.mul(-0.12)).mul(0.6)).add(exp(r.mul(-0.03)).mul(0.035)).mul(smoothstep(-0.2, 0.2, cs)))); // aureole
     // moon: slightly enlarged, maria and earthshine-free full phase
     const cm = dot(d, U.moonDir), mr = sqrt(max(float(1).sub(cm.mul(cm)), 0)).div(0.0105), md = smoothstep(1.03, 0.97, mr).mul(cm.greaterThan(0)), mt = normalize(cross(U.moonDir, vec3(0, 0, 1)));

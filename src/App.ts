@@ -143,7 +143,7 @@ export class App {
     this.sky.position.copy(c.position); this.sky.updateMatrixWorld(); this.grass.update(c);
     this.world.update(sim, dt, c, e, cutting, this.rig.mode === 'first' && !photo);
     // exposure: eye-like adaptation, faster to brightness than to darkness
-    const base = exposureFor(c.position) * this.world.exposureBias(c) * (1 - 0.3 * W.storm.value); if (this.rig.cut) { this.snap = 0.5; this.pipe?.resetMeter(); } this.snap -= dt;
+    const base = exposureFor(c.position) * this.world.exposureBias(c); if (this.rig.cut) { this.snap = 0.5; this.pipe?.resetMeter(); } this.snap -= dt;
     // the place sets the exposure, the light meter bends it: up in deep shade, down against the sun
     const m = this.pipe?.metered ?? 0, bend = m > 0 ? THREE.MathUtils.clamp((0.13 / (m * base)) ** 0.42, 0.72, 2.1) : 1, bright = this.pipe?.meteredMean ?? 0, guard = bright > 0 ? THREE.MathUtils.clamp((0.62 / (bright * base * bend)) ** 0.85, 0.06, 1) : 1, target = Math.log(base * bend * guard); if (this.exposure < -90 || warm || this.rig.cut) this.exposure = target; else this.exposure += (target - this.exposure) * (1 - Math.exp(-dt * (this.snap > 0 ? 14 : target < this.exposure ? 2.4 : 0.9)));
     if (this.pipe) { const nd = 1 - 0.42 * THREE.MathUtils.smoothstep(38 - e, 0, 38); this.pipe.skyND.value = nd; this.pipe.exposure.value = Math.exp(this.exposure) * (1 + (1 / nd - 1) * 0.75); this.pipe.blurAmount.value = photo ? 0 : Math.min(1.4, 1 / 60 / Math.max(dt, 1e-3)) ; this.pipe.shutter.value = 0.5; }
