@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { Asset } from '../core/asset.ts';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W } from '../core/uniforms.ts';
 import { noise3 } from '../core/shaderLib.ts';
 import { Rng } from '../core/rng.ts';
 import { norm, type V3 } from '../core/sphere.ts';
@@ -54,7 +54,7 @@ export function createBees(centres: V3[], opts: BeeOptions = {}): Asset {
     const y0 = h2(seed.x, k).mul(6.283), y1 = h2(seed.x, k.add(1)).mul(6.283), hd = (y: N) => e1.mul(cos(y)).add(e2.mul(sin(y))), flat = d.sub(up.mul(dot(d, up)));
     const face = normalize(mix(mix(hd(y0), normalize(flat.add(e1.mul(1e-4))), smoothstep(0.55, 0.76, ph)), hd(y1), smoothstep(0.93, 1, ph)).add(e2.mul(0.002)));
     const dart = sin(go.mul(3.1416)), pitch = float(0.35).sub(dart.mul(0.65)), right = normalize(cross(face, up)), z = face.negate(), Y = up.mul(cos(pitch)).add(z.mul(sin(pitch))), Z = z.mul(cos(pitch)).sub(up.mul(sin(pitch)));
-    const p = positionGeometry.mul(home.w), n = attribute('normal', 'vec3');
+    const p = positionGeometry.mul(home.w).mul(smoothstep(0, 0.12, W.calm.sub(fract(seed.y.mul(3.7)).mul(0.8)))), n = attribute('normal', 'vec3');
     vN.assign(toView(right.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z))));
     return P.add(right.mul(p.x)).add(Y.mul(p.y)).add(Z.mul(p.z));
   })());

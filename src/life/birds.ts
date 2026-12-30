@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { Asset, FrameInfo } from '../core/asset.ts';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W as Sky } from '../core/uniforms.ts';
 import { noise3, rotateAround } from '../core/shaderLib.ts';
 import { Rng } from '../core/rng.ts';
 import { SUN_DIR, norm, type V3 } from '../core/sphere.ts';
@@ -58,7 +58,7 @@ export function swallows(count: number, seed: number, inspect?: V3): THREE.Mesh 
     const t = U.time, bout = smoothstep(-0.25, 0.35, sin(t.mul(1.05).add(s.y.mul(2.3))).add(sin(t.mul(1.9).add(s.y)).mul(0.5))), ph = t.mul(s.w.mul(4).add(37)).add(s.y.mul(5));
     const a1 = mix(0.05, sin(ph).mul(0.62).add(0.12), bout), a2 = mix(-0.07, sin(ph.sub(1.05)).mul(0.55).sub(0.05), bout), sw = mix(0.20, max(cos(ph), 0).mul(0.42), bout);
     const w = flapWing(positionGeometry, normalGeometry, part.x, part.y, a1, a2, [0.008, 0.005, -0.020], 0.33, sw), isWing = step(1.5, part.w);
-    const p = mix(positionGeometry, w.p, isWing), n = mix(normalGeometry, w.n, isWing), day = smoothstep(-0.139, -0.08, dot(up, U.sunDir)); // roost once the sun is well down
+    const p = mix(positionGeometry, w.p, isWing), n = mix(normalGeometry, w.n, isWing), day = smoothstep(-0.139, -0.08, dot(up, U.sunDir)).mul(smoothstep(0, 0.12, Sky.calm.sub(s.z.mul(0.8)))); // roost once the sun is well down, or it rains
     const size = smoothstep(7, 24, P.distance(TSL.cameraPosition)).mul(0.4).add(1); // stays legible when only a few pixels wide
     vN.assign(toView(right.mul(n.x).add(Y.mul(n.y)).sub(fwd.mul(n.z))));
     return P.add(right.mul(p.x).add(Y.mul(p.y)).sub(fwd.mul(p.z)).mul(day).mul(size)).add(Y.mul(sin(ph.add(2.6)).mul(bout).mul(-0.006)));

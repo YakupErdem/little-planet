@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { Asset, FrameInfo } from '../core/asset.ts';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W } from '../core/uniforms.ts';
 import { PLANET_RADIUS, ambientAt, sunColorAt, windAt } from '../core/shaderLib.ts';
 import { Rng } from '../core/rng.ts';
 import { NO_VELOCITY, groundRadius, worldSpace } from './worldSpace.ts';
@@ -45,7 +45,7 @@ export function createPollen(opts: PollenOptions = {}): Asset {
       const c = dot(dir, U.sunDir), phase = hg(c, 0.82).mul(0.9).add(hg(c, 0.35).mul(0.1));
       const glint = sin(t.mul(seed.z.mul(3).add(1.2)).add(seed.x.mul(7))).mul(0.45).add(0.75); // tumbling flakes flash
       const fade = smoothstep(0.18, 0.55, d).mul(smoothstep(HALF, HALF * 0.68, d)).mul(smoothstep(0.02, 0.12, length(p).sub(groundRadius(up))));
-      vC.assign(vec4(sunColorAt(p).mul(phase).mul(glint).mul(vec3(1, 0.93, 0.76)).mul(energy.mul(fade).mul(20)), 1)); vQ.assign(positionGeometry.xy);
+      vC.assign(vec4(sunColorAt(p).mul(phase).mul(glint).mul(vec3(1, 0.93, 0.76)).mul(energy.mul(fade).mul(W.calm).mul(20)), 1)); vQ.assign(positionGeometry.xy);
       return vec4(clip.xy.add(positionGeometry.xy.mul(draw).mul(vec2(2).div(viewportSize)).mul(clip.w)), clip.zw);
     })();
     m.colorNode = vC.rgb.mul(exp(dot(vQ, vQ).mul(3.2).negate()).sub(0.04).max(0)); m.opacityNode = float(1);
@@ -61,7 +61,7 @@ export function createPollen(opts: PollenOptions = {}): Asset {
       const q = positionGeometry.xy, w = p.add(a.mul(q.x.mul(s))).add(b.mul(q.y.mul(s)));
       const c = dot(dir, U.sunDir), sun = sunColorAt(p).mul(hg(c, 0.72).mul(1.3).add(0.10)), amb = ambientAt(p, up).mul(0.16);
       const fade = smoothstep(0.3, 0.8, d).mul(smoothstep(HALF, HALF * 0.75, d)).mul(smoothstep(0.02, 0.1, length(p).sub(groundRadius(up)))).mul(smoothstep(-0.25, -0.05, dot(up, U.sunDir)));
-      vC.assign(vec4(sun.add(amb).mul(vec3(0.86, 0.84, 0.79)), fade)); vQ.assign(q); vL.assign(d);
+      vC.assign(vec4(sun.add(amb).mul(vec3(0.86, 0.84, 0.79)), fade.mul(W.calm))); vQ.assign(q); vL.assign(d);
       return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(w, 1)));
     })();
     const cover = Fn(() => {

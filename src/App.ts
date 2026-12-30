@@ -27,6 +27,7 @@ import { ecologyAt } from './core/baked.ts';
 import { gustAt } from './core/wind.ts';
 import { PerfMonitor } from './core/PerfMonitor.ts';
 import { Fx } from './weather/Fx.ts';
+import { Wade } from './weather/Wade.ts';
 import { WeatherManager, type Preset, type Solar } from './weather/WeatherManager.ts';
 
 export type Progress = (label: string, k: number) => void;
@@ -43,6 +44,7 @@ export class App {
   /** Scripted input for automated tests; null = real keyboard. */
   script: Partial<DriveInput> | null = null; walkScript: Partial<WalkInput> | null = null; private walkIn: WalkInput = { x: 0, z: 0, run: false, crouch: false, jump: false };
   /** Tracks of the boots for the mowing mask: heel, toe, pressure. */
+  private wade!: Wade;
   private soles = [0, 1].map(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), w: 0, fwd: new THREE.Vector3() }));
   private fixedDt = 0;
 
@@ -66,10 +68,10 @@ export class App {
     progress('Shaping hills', 0.12); await breathe(); this.scene.add(createTerrain(this.cut));
     progress('Sowing grass', 0.2); await breathe(); this.grass = new GrassSystem(this.cut, q); this.scene.add(this.grass.group);
     this.world = new World(this.scene, this.cut, q, this.physics); await this.world.build((l, k) => progress(l, 0.25 + k * 0.5));
-    this.fx = new Fx(q); this.world.dressWeather(this.fx); this.weather.onStrike = (s) => { this.fx.strike(s, this.camera.position); (this.audio as { thunder?(s: unknown): void } | null)?.thunder?.(s); };
+    this.fx = new Fx(q); this.wade = new Wade(this.fx); this.world.dressWeather(this.fx); this.weather.onStrike = (s) => { this.fx.strike(s, this.camera.position); this.audio?.thunder(s); };
     const trees = [SITES.apple, SITES.birchA, SITES.birchB, SITES.birchC, SITES.pineA, SITES.pineB, SITES.pineC, SITES.deadTree].map((x) => x.dir), p = this.physics;
     this.audio = new Soundscape({ oak: SITES.oak.dir, house: SITES.house.dir, trees, clothesline: SITES.clothesline.dir }); p.onBump = (k) => this.audio?.bump(k);
-    this.af = { state: p.state, dt: 0, time: 0, listenerPos: this.camera.position, listenerForward: this.aDir, listenerUp: U.camUp.value, mowerPos: p.pos, mowerFwd: p.fwd, mowerUp: p.up, sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true };
+    this.af = { state: p.state, dt: 0, time: 0, listenerPos: this.camera.position, listenerForward: this.aDir, listenerUp: U.camUp.value, mowerPos: p.pos, mowerFwd: p.fwd, mowerUp: p.up, sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true, sky: { rain: 0, puddle: 0, leaf: 0, drip: 0, calm: 1, spray: 0 }, self: { exertion: 0, flow: 0 } };
     this.physics.colliders = this.world.walker.colliders = this.world.colliders; this.wireWalker(); this.physics.place(SITES.start.dir, SITES.start.heading);
     this.rig.set({ mode: 'orbit', shot: 0 }); this.tick(1 / 60, true);
     progress('Waiting for the light', 0.8); await breathe();
@@ -145,10 +147,11 @@ export class App {
     // the place sets the exposure, the light meter bends it: up in deep shade, down against the sun
     const m = this.pipe?.metered ?? 0, bend = m > 0 ? THREE.MathUtils.clamp((0.13 / (m * base)) ** 0.42, 0.72, 2.1) : 1, bright = this.pipe?.meteredMean ?? 0, guard = bright > 0 ? THREE.MathUtils.clamp((0.62 / (bright * base * bend)) ** 0.85, 0.06, 1) : 1, target = Math.log(base * bend * guard); if (this.exposure < -90 || warm || this.rig.cut) this.exposure = target; else this.exposure += (target - this.exposure) * (1 - Math.exp(-dt * (this.snap > 0 ? 14 : target < this.exposure ? 2.4 : 0.9)));
     if (this.pipe) { const nd = 1 - 0.42 * THREE.MathUtils.smoothstep(38 - e, 0, 38); this.pipe.skyND.value = nd; this.pipe.exposure.value = Math.exp(this.exposure) * (1 + (1 / nd - 1) * 0.75); this.pipe.blurAmount.value = photo ? 0 : Math.min(1.4, 1 / 60 / Math.max(dt, 1e-3)) ; this.pipe.shutter.value = 0.5; }
+    this.wade.update(sim, p, foot ? wk.feet : null, wk.vel);
     this.fx.update(U.dt.value, 2 / (c.projectionMatrix.elements[5]! * this.renderer.domElement.height), c.position, this.camVel, this.world.hullMatrix, Math.exp(Math.max(-20, this.exposure)), this.weather.reducedFlashing);
     if (this.audio && !warm) {
       const f = this.af, m = p.pos, l = m.length(); f.dt = dt; f.time = U.time.value; this.camera.getWorldDirection(this.aDir); f.sunElevation = e; f.gust = gustAt(c.position, f.time); f.cutting = s.bladeSpeed > 0.45 ? cutting : 0;
-      f.surface.gravel = s.onGravel; f.surface.soil = ecologyAt(m.x / l, m.y / l, m.z / l, 0); f.firstPerson = this.rig.mode === 'first' && !photo; this.audio.update(f);
+      f.surface.gravel = s.onGravel; f.surface.soil = ecologyAt(m.x / l, m.y / l, m.z / l, 0); f.firstPerson = this.rig.mode === 'first' && !photo; const q = f.sky; q.rain = W.rain.value; q.puddle = W.puddle.value; q.drip = W.drip.value; q.leaf = W.wetLeaf.value; q.calm = this.weather.calm; q.spray = this.wade.spray; f.self.exertion = wk.exertion; f.self.flow = Math.cos(wk.pose.breath * 1.45 + 0.3) * (0.4 + 0.6 * wk.exertion); this.audio.update(f);
     }
     if (!warm) this.onFrame(dt);
   }
@@ -160,7 +163,8 @@ export class App {
   mount(): 'off' | 'on' | 'blocked' | 'far' | 'busy' { const w = this.world.walker; if (w.seated) return w.mode === 'halt' ? 'busy' : w.leave(this.physics) ? 'off' : 'blocked'; if (w.busy) return 'busy'; return w.enter(this.physics) ? 'on' : 'far'; }
   private wireWalker() {
     const w = this.world.walker, p = this.physics;
-    w.onMount = (what, side) => { if (what === 'leave') { p.engineOn = false; this.audio?.ignition(false); } else if (what === 'push') p.nudge(-0.05, side * -0.12); else if (what === 'ground') p.nudge(-0.1, side * -0.05); else if (what === 'plate') p.nudge(0.07, side * 0.22); else if (what === 'sit') p.nudge(0.13, side * -0.08); else if (what === 'seated') { p.engineOn = true; this.audio?.ignition(true); } };
+    w.onStep = (e) => { this.audio?.footstep(this.wade.step(e, w.vel, w.speed > 2.1)); }; w.onJump = () => this.audio?.mount('jump');
+    w.onMount = (what, side) => { this.audio?.mount(what); if (what === 'leave') { p.engineOn = false; this.audio?.ignition(false); } else if (what === 'push') p.nudge(-0.05, side * -0.12); else if (what === 'ground') p.nudge(-0.1, side * -0.05); else if (what === 'plate') p.nudge(0.07, side * 0.22); else if (what === 'sit') p.nudge(0.13, side * -0.08); else if (what === 'seated') { p.engineOn = true; this.audio?.ignition(true); } };
   }
 
   /** Test hooks used by tools/play.mjs. */

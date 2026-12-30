@@ -18,16 +18,19 @@ export interface AudioFrame {
   /** 0..1: how much uncut grass is being cut right now */ cutting: number;
   surface: { gravel: number; soil: number };
   firstPerson: boolean;
+  /** all 0..1; `calm` is 1 when animals are out and about */ sky: { rain: number; puddle: number; leaf: number; drip: number; calm: number; spray: number };
+  /** the listener's own body */ self: { exertion: number; flow: number };
 }
+export interface Footfall { side: 0 | 1; strength: number; run: boolean; hard: number; /** metres */ water: number; gravel: number; soil: number; wet: number }
 /** Directions or world positions; anything shorter than 2 m is treated as a direction from the planet's centre. */
 export interface SoundSites { oak: V3; house: V3; trees: V3[]; clothesline: V3 }
 export interface SoundOptions { /** render into this context instead of a live one (offline tests) */ context?: BaseAudioContext; seed?: number }
 
-export const LAYERS = ['exhaust', 'engine', 'deck', 'gear', 'wind', 'leaves', 'cloth', 'house', 'birds', 'bee', 'insects', 'choir'] as const;
+export const LAYERS = ['exhaust', 'engine', 'deck', 'gear', 'wind', 'leaves', 'cloth', 'house', 'birds', 'bee', 'insects', 'choir', 'rain', 'metal', 'roof', 'drops', 'thunder', 'self'] as const;
 export type Layer = (typeof LAYERS)[number];
 
 /** Mix. Linear gains; measured levels are in the comments of tools/audio-render.mjs output. */
-const MIX: Record<Layer, number> = { exhaust: 0.52, engine: 0.33, deck: 0.25, gear: 0.34, wind: 0.8, leaves: 0.9, cloth: 0.35, house: 0.7, birds: 0.20, bee: 0.06, insects: 0.11, choir: 0.024 };
+const MIX: Record<Layer, number> = { exhaust: 0.52, engine: 0.33, deck: 0.25, gear: 0.34, wind: 0.8, leaves: 0.9, cloth: 0.35, house: 0.7, birds: 0.20, bee: 0.06, insects: 0.11, choir: 0.024, rain: 0.85, metal: 0.8, roof: 0.8, drops: 1, thunder: 0.95, self: 1.25 };
 const VOICES = 5, BUGS = 3, DEG = 180 / Math.PI;
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -42,7 +45,7 @@ export class Soundscape {
   private readonly rng: Rng; private readonly seed: number; private readonly opts: SoundOptions;
   private readonly trees: Tree[] = []; private readonly houseDir: V3; private readonly lineDir: V3;
   private readonly ear = new Ear(); private readonly phrase = new Phrase();
-  private mower!: AudioWorkletNode; private air!: AudioWorkletNode; private fauna!: AudioWorkletNode;
+  private mower!: AudioWorkletNode; private air!: AudioWorkletNode; private fauna!: AudioWorkletNode; private wet!: AudioWorkletNode; private hoodRain!: Emitter; private roofRain!: Emitter; private crownRain!: Emitter; private calm = 1;
   private readonly k: Record<string, Knob> = {};
   private exhaust!: Emitter; private body!: Emitter; private deck!: Emitter; private gear!: Emitter; private cloth!: Emitter; private house!: Emitter; private bee!: Emitter;
   private readonly crowns: Emitter[] = []; private readonly crownTree = [-1, -1, -1]; private readonly crownFade = [0, 0, 0]; private readonly onKeys = ['on0', 'on1', 'on2']; private readonly typeKeys = ['type0', 'type1', 'type2'];
@@ -85,12 +88,21 @@ export class Soundscape {
   /** strength about 0.2 (tussock) .. 1 (hard landing) */
   bump(strength: number): void { if (this.status !== 'running' || strength < 0.03 || (this.lastBump < 0.12 && strength < this.lastHit * 1.4)) return; // one jolt often reports for several physics steps
     this.lastBump = 0; this.lastHit = strength; this.mower.port.postMessage({ t: 'bump', s: strength }); }
+  footstep(s: Footfall): void { if (this.status === 'running') this.wet.port.postMessage({ t: 'step', side: s.side, s: s.strength, run: s.run, hard: s.hard, water: s.water, gravel: s.gravel, soil: s.soil, wet: s.wet }); }
+  /** Climbing on and off: boot on the step plate, seat springs, hands, cloth. */
+  mount(what: string): void {
+    if (this.status !== 'running') return; const p = (m: object) => this.wet.port.postMessage(m);
+    if (what === 'release' || what === 'grab') { p({ t: 'pat', a: 0.35 }); p({ t: 'cloth', a: 0.7, d: 0.35 }); } else if (what === 'push') { p({ t: 'spring', a: 0.55, d: 0.42 }); p({ t: 'cloth', a: 1, d: 0.6 }); } else if (what === 'plate') p({ t: 'plate', a: 0.5 }); else if (what === 'sit') { p({ t: 'spring', a: 1, d: 0.5 }); p({ t: 'cloth', a: 1.2, d: 0.7 }); } else if (what === 'jump') p({ t: 'cloth', a: 1, d: 0.3 });
+  }
+  /** Light arrives at once, sound at 343 metres a second. */
+  thunder(s: { dir: THREE.Vector3; dist: number; power: number }): void { if (this.status !== 'running') return; const e = this.ear; this.wet.port.postMessage({ t: 'thunder', delay: s.dist / 343, dist: s.dist, power: 0.45 + 0.75 * s.power, pan: 0.5 + 0.3 * (s.dir.x * e.rx + s.dir.y * e.ry + s.dir.z * e.rz) }); }
   /** Test aid: hear only the given layers, or everything with null. */
   solo(layers: Layer[] | null): void { for (const l of LAYERS) this.solos[l] = !layers || layers.includes(l) ? 1 : 0; }
 
   private build(ctx: BaseAudioContext) {
     const node = (name: string, channels: number[]) => new AudioWorkletNode(ctx, name, { numberOfInputs: 0, numberOfOutputs: channels.length, outputChannelCount: channels, processorOptions: { seed: this.seed & 0xffff } });
     const mower = this.mower = node('lp-mower', [1, 1, 1, 2]), air = this.air = node('lp-air', [2, 1, 1, 1, 1, 1]), fauna = this.fauna = node('lp-fauna', [1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
+    const wetn = this.wet = node('lp-wet', [2, 1, 1, 1, 2, 2]);
     const limiter = new AudioWorkletNode(ctx, 'lp-master', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
     limiter.port.onmessage = () => console.warn('Soundscape: non-finite sample reached the master bus');
     const master = this.master = ctx.createGain(); master.gain.value = this.muted ? 0 : 1; limiter.connect(master); master.connect(ctx.destination);
@@ -107,6 +119,8 @@ export class Soundscape {
     this.bee = mk(fauna, 5, { hrtf: true, ref: 0.45, rolloff: 1.0, send: 0.03 });
     for (let i = 0; i < BUGS; i++) this.bugs.push(mk(fauna, 6 + i, { ref: 2.2, rolloff: 1.1, send: 0.15 }));
     const wind = ctx.createGain(), choir = ctx.createGain(); wind.gain.value = MIX.wind; choir.gain.value = MIX.choir; air.connect(wind, 0); fauna.connect(choir, 9); wind.connect(limiter); choir.connect(limiter);
+    for (const [o, l, name] of [[0, 'rain', 'gRain'], [4, 'thunder', 'gThunder'], [5, 'self', 'gSelf']] as const) { const g = ctx.createGain(); g.gain.value = MIX[l]; wetn.connect(g, o); g.connect(limiter); if (o === 4) g.connect(wet); this.k[name] = new Knob(g.gain, 0.1, 1e-3); }
+    this.hoodRain = mk(wetn, 1, { ref: 1.4, rolloff: 0.9, send: 0.05, air: 34, occ: 0.85 }); this.roofRain = mk(wetn, 2, { ref: 3, rolloff: 1.1, send: 0.12, air: 40, occ: 0.95 }); this.crownRain = mk(wetn, 3, { ref: 3, rolloff: 1.3, send: 0.1, air: 40, occ: 0.95 });
     this.k.wind = new Knob(wind.gain, 0.1, 1e-3); this.k.choir = new Knob(choir.gain, 0.4, 1e-3);
 
     const knob = (n: AudioWorkletNode, name: string, tau: number, eps: number, key = name) => { this.k[key] = new Knob(n.parameters.get(name)!, tau, eps); };
@@ -114,6 +128,7 @@ export class Soundscape {
     knob(mower, 'speed', 0.04, 0.008); knob(mower, 'gravel', 0.05, 0.01); knob(mower, 'soil', 0.05, 0.01); knob(mower, 'ride', 0.012, 2e-4);
     knob(air, 'gust', 0.2, 0.004); knob(air, 'ear', 0.15, 0.03); knob(air, 'night', 0.5, 0.01, 'dark'); for (let i = 0; i < 5; i++) knob(air, `on${i}`, 0.001, 0.5); for (let i = 0; i < 3; i++) knob(air, `type${i}`, 0.0001, 0.5);
     knob(fauna, 'day', 0.5, 0.005); knob(fauna, 'night', 0.5, 0.005, 'crickets'); knob(fauna, 'bee', 0.06, 0.004); knob(fauna, 'beeF', 0.05, 0.5); for (const n of this.nearKeys) knob(fauna, n, 0.25, 0.01);
+    for (const n of ['rain', 'puddle', 'leaf', 'drip', 'gust', 'spray', 'exert']) knob(wetn, n, 0.25, 0.003, `w_${n}`); knob(wetn, 'flow', 0.06, 0.02, 'w_flow'); for (const n of ['onM', 'onH', 'onT']) knob(wetn, n, 0.001, 0.5, `w_${n}`);
     for (let i = 0; i < 3; i++) { this.k[`type${i}`]!.set(0, 0); this.k[`on${i}`]!.set(0, 0); }
   }
 
@@ -144,9 +159,17 @@ export class Soundscape {
     this.cloth.at(ld[0] * (R + 1.5), ld[1] * (R + 1.5), ld[2] * (R + 1.5)); this.cloth.mix = MIX.cloth * S.cloth! * lift; this.cloth.place(e, now); k.on3!.set(this.cloth.gain > 0.005 ? 1 : 0, now);
     this.house.at(hd[0] * (R + 2.2), hd[1] * (R + 2.2), hd[2] * (R + 2.2)); this.house.mix = MIX.house * S.house! * lift; this.house.place(e, now); k.on4!.set(this.house.gain > 0.005 ? 1 : 0, now);
 
+    // ---- weather and the man himself ------------------------------------------------------
+    const W = f.sky; this.calm = W.calm; k.gRain!.set(MIX.rain * S.rain!, now); k.gThunder!.set(MIX.thunder * S.thunder!, now); k.gSelf!.set(MIX.self * S.self! * (0.45 + 0.55 * fp), now);
+    k.w_rain!.set(W.rain, now); k.w_puddle!.set(W.puddle, now); k.w_leaf!.set(1, now); k.w_drip!.set(W.drip, now); k.w_gust!.set(f.gust, now); k.w_spray!.set(W.spray, now); k.w_exert!.set(f.self.exertion, now); k.w_flow!.set(f.self.flow, now);
+    this.part(f, now, this.hoodRain, 0, H.topY, H.frontZ * 0.5 + H.rearZ * 0.5, MIX.metal * S.metal!); k.w_onM!.set(this.hoodRain.gain > 0.004 && (W.rain > 0.004 || W.spray > 0.004) ? 1 : 0, now);
+    const hh = PLANET_RADIUS + 3.1; this.roofRain.at(hd[0] * hh, hd[1] * hh, hd[2] * hh); this.roofRain.mix = MIX.roof * S.roof!; this.roofRain.place(e, now); k.w_onH!.set(this.roofRain.gain > 0.005 && W.rain > 0.004 ? 1 : 0, now);
+    let bt = 0, bd = -2; for (let i = 0; i < this.trees.length; i++) { const d = this.trees[i]!.dir, c = d[0] * e.ux + d[1] * e.uy + d[2] * e.uz; if (c > bd && this.trees[i]!.type !== 3) { bd = c; bt = i; } }
+    const tr = this.trees[bt]!, th = PLANET_RADIUS + tr.h * 0.8; this.crownRain.at(tr.dir[0] * th, tr.dir[1] * th, tr.dir[2] * th); this.crownRain.mix = MIX.drops * S.drops!; this.crownRain.place(e, now); k.w_onT!.set(this.crownRain.gain > 0.005 && (W.rain > 0.004 || W.drip > 0.01) ? 1 : 0, now);
+
     // ---- animals -------------------------------------------------------------------------
     this.day = smooth(6, 26, eff); const crickets = 1 - smooth(-7, 9, eff);
-    k.day!.set(this.day, now); k.crickets!.set(crickets, now); k.choir!.set(MIX.choir * S.choir! * lift, now);
+    k.day!.set(this.day * this.calm, now); k.crickets!.set(crickets * this.calm, now); k.choir!.set(MIX.choir * S.choir! * lift, now);
     this.sing(f, eff, now, dt, r, S.birds! * MIX.birds * lift, engineOn);
     this.groundInsects(f, now, dt, r, S.insects! * MIX.insects * lift, engineOn);
     this.flyBy(f, now, dt, r, S.bee! * MIX.bee * lift, spd);
@@ -198,7 +221,7 @@ export class Soundscape {
     // the chorus peaks while the sun sits on the horizon and settles through the day
     const dawn = Math.exp(-Math.pow((eff - 6) / (eff > 6 ? 16 : 8), 2)), daylight = smooth(-7, 3, eff), dark = 1 - smooth(-14, -3, eff);
     for (let i = 0; i < this.singers.length; i++) {
-      const b = this.singers[i]!, d = SPECIES[b.sp], active = d.night ? dark : daylight * (0.55 + 0.9 * d.dawn * dawn);
+      const b = this.singers[i]!, d = SPECIES[b.sp], active = (d.night ? dark : daylight * (0.55 + 0.9 * d.dawn * dawn)) * this.calm;
       b.next -= dt * (b.left > 0 ? 1 : active); if (b.next > 0) continue;
       if (active < 0.08) { b.next = 2 + r.next() * 4; b.left = 0; continue; }
       if (b.left <= 0) { // new bout: new perch, slightly different individual
@@ -224,7 +247,7 @@ export class Soundscape {
       const lost = em.dist > 11 || em.gain === 0 && em.x === 0;
       if (lost && this.bugHush[i]! < 0.05) { this.around(em, r.range(3.2, 8), r.range(0, 6.283), 0.12); this.bugMove[i] = r.range(1, 4); } // someone else starts up nearer by
       this.bugMove[i] = scared ? r.range(4, 9) : Math.max(0, this.bugMove[i]! - dt);
-      const want = lost || this.bugMove[i]! > 0 ? 0 : 1; this.bugHush[i]! += (want - this.bugHush[i]!) * Math.min(1, dt * (want ? 0.6 : 7));
+      const want = this.calm < 0.5 || lost || this.bugMove[i]! > 0 ? 0 : 1; this.bugHush[i]! += (want - this.bugHush[i]!) * Math.min(1, dt * (want ? 0.6 : 7));
       em.mix = mix; em.place(this.ear, now); this.k[this.nearKeys[i]!]!.set(this.bugHush[i]! < 0.02 ? 0 : this.bugHush[i]!, now);
     }
   }
@@ -232,7 +255,7 @@ export class Soundscape {
   private flyBy(f: AudioFrame, now: number, dt: number, r: Rng, mix: number, spd: number) {
     const e = this.ear, em = this.bee, A = this.beeA, B = this.beeB;
     if (this.beeDur <= 0) {
-      this.k.bee!.set(0, now); em.mix = 0; em.place(e, now); this.beeWait -= dt * this.day * (spd > 1.2 ? 0.35 : 1); if (this.beeWait > 0) return;
+      this.k.bee!.set(0, now); em.mix = 0; em.place(e, now); this.beeWait -= dt * this.day * this.calm * (spd > 1.2 ? 0.35 : 1); if (this.beeWait > 0) return;
       this.beeWait = 6 + 22 * -Math.log(1 - r.next() * 0.98); this.beeDur = r.range(2.2, 6); this.beeT = 0; this.beeHz = r.next() < 0.6 ? r.range(195, 245) : r.range(125, 160);
       const az = r.range(0, 6.283), c = Math.cos(az), s = Math.sin(az), miss = r.range(0.35, 1.3) * r.sign(), len = r.range(3, 5);
       for (let k = 0; k < 3; k++) { // straight chord that misses the head by `miss` metres

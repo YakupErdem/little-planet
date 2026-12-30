@@ -5,6 +5,7 @@ import { bumpNormal, noise3 } from '../../core/shaderLib.ts';
 import { TEAR } from '../model/seat.ts';
 import { createAtlas } from './atlas.ts';
 import type { MatKey } from '../model/kit.ts';
+import { W } from '../../core/uniforms.ts';
 const { attribute, positionGeometry, normalGeometry, positionView, normalView, vec3, float, mix, smoothstep, clamp, abs, max, min, dot, length, texture, uv, uniform, pow, normalize, sin, cos, vec2 } = TSL;
 
 export interface MowerMaterials { mats: Record<MatKey, THREE.MeshStandardNodeMaterial>; /** 0..1 headlights */ lamp: { value: number } }
@@ -45,7 +46,7 @@ export function createMowerMaterials(): MowerMaterials {
     c = mix(c, vec3(0.42, 0.4, 0.37), steel);
     c = mix(c, mix(RUST_L, RUST_D, F.r.mul(0.6).add(B.b.mul(0.5))), rust);
     const dust = clamp(up.mul(up).mul(A.a.mul(0.5).add(B.r.mul(0.5)).add(F.a.mul(0.12)).sub(0.36)).mul(spill.oneMinus()).add(aux.y.mul(B.r.add(0.15)).mul(0.45)), 0, 0.62).toVar();
-    const mud = smoothstep(0.52, 0.8, aux.y.add(B.r.sub(0.5).mul(0.9)).add(F.r.sub(0.5).mul(0.35))).mul(0.9).toVar();
+    const mud = smoothstep(0.52, 0.8, aux.y.add(W.tyreMud.mul(0.3).mul(smoothstep(0.1, 0.5, aux.y))).add(B.r.sub(0.5).mul(0.9)).add(F.r.sub(0.5).mul(0.35))).mul(0.9).toVar();
     c = mix(c, DUST.mul(F.a.mul(0.3).add(0.85)), dust); c = mix(c, MUD.mul(F.r.mul(0.7).add(0.65)), mud);
     paint.colorNode = c;
     let r: N = float(0.26).add(chalk.mul(0.36)).add(B.r.sub(0.5).mul(0.2)).add(A.a.sub(0.5).mul(0.16)).add(scr.mul(0.18)).sub(spill.mul(0.12)).add(weep.mul(0.35)).add(run.mul(0.5));
@@ -81,7 +82,7 @@ export function createMowerMaterials(): MowerMaterials {
     const age = clamp(A.r.mul(0.9).add(B.r.mul(0.5)).sub(0.25), 0, 1).mul(pol.oneMinus());
     const crack = smoothstep(0.022, 0.004, abs(B.r.sub(0.5))).mul(smoothstep(0.52, 0.66, A.r)).mul(k).mul(crinkle.oneMinus()).mul(pol.oneMinus()).mul(0.7).toVar();
     let c: N = tint.rgb.mul(age.mul(0.6).add(0.8)).add(age.mul(0.014).mul(smoothstep(0.3, 0.05, lum(tint.rgb)))); c = c.add(aux.x.mul(0.028)); c = c.mul(crack.mul(-0.55).add(1));
-    const dirt = clamp(aux.y.mul(B.r.mul(0.95).add(A.a.mul(0.8))).mul(0.98).sub(0.04), 0, 0.93).mul(pol.mul(-0.7).add(1)).toVar(); c = mix(c, mix(DUST.mul(0.8), MUD.mul(1.35), smoothstep(0.35, 0.65, A.a.mul(0.5).add(F.r.mul(0.5)))), dirt);
+    const fresh = W.tyreMud.mul(smoothstep(0.12, 0.5, aux.y)).toVar(), dirt = clamp(aux.y.add(fresh.mul(0.75)).mul(B.r.mul(0.95).add(A.a.mul(0.8))).mul(0.98).sub(0.04), 0, 0.93).mul(pol.mul(-0.7).add(1)).toVar(); c = mix(c, mix(DUST.mul(0.8), MUD.mul(1.35), max(smoothstep(0.35, 0.65, A.a.mul(0.5).add(F.r.mul(0.5))), fresh)), dirt);
     matte.colorNode = c;
     matte.roughnessNode = clamp(mix(tint.a.add(age.mul(0.2)).add(B.r.sub(0.5).mul(0.14)).sub(pol.mul(0.16)).add(F.r.sub(0.5).mul(0.08)), float(0.96), dirt), 0.16, 1);
     matte.metalnessNode = float(0);

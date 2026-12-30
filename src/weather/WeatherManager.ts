@@ -46,6 +46,7 @@ export class WeatherManager {
   readonly wet = { grass: 0, leaf: 0, soil: 0, wood: 0, metal: 0, cloth: 0, puddle: 0, drip: 0, air: 0 };
   onStrike: (s: Strike) => void = () => {}; onChange: () => void = () => {};
   private from: Weather = { ...WEATHER.sunny }; private t = 1; private span = 45; private rng = new Rng(Date.now() & 0xffff); private cycleT = 0; private cycleI = 0;
+  /** how many of the animals are out: they leave quickly and return over a minute */ calm = 1;
   private soak: number | null = null;
   private sunNow = HOME_SUN.clone(); private sunFrom = HOME_SUN.clone(); private sunTo = HOME_SUN.clone(); private sunT = 1; private sunSpan = 8; private angles = { elev: 40, az: 0 };
   private nextFlash = 6; private pulses: { at: number; a: number; tau: number }[] = []; private clock = 0; private sinceStrike = 99; private v = new THREE.Vector3(); private x = new THREE.Vector3(); private z = new THREE.Vector3(); private axis = new THREE.Vector3();
@@ -70,7 +71,7 @@ export class WeatherManager {
   private turn(to: THREE.Vector3, seconds: number) { this.sunFrom.copy(this.sunNow); this.sunTo.copy(to).normalize(); this.sunT = 0; this.sunSpan = Math.max(0.01, seconds); }
 
   /** Test aid: arrive at once, with the water that this weather would have left behind. */
-  jump(p: Preset, wet?: number) { this.set(p, 0.05); this.t = 1; Object.assign(this.now, this.goal); const k = wet ?? (p === 'after' ? 0.95 : C(this.goal.rain * 1.6, 0, 1)); for (const n of ['grass', 'leaf', 'soil', 'wood', 'metal', 'cloth', 'puddle', 'drip'] as const) this.wet[n] = k; this.wet.air = k; this.soak = null; }
+  jump(p: Preset, wet?: number) { this.set(p, 0.05); this.t = 1; Object.assign(this.now, this.goal); const k = wet ?? (p === 'after' ? 0.95 : C(this.goal.rain * 1.6, 0, 1)); for (const n of ['grass', 'leaf', 'soil', 'wood', 'metal', 'cloth', 'puddle', 'drip'] as const) this.wet[n] = k; this.wet.air = k; this.soak = null; this.calm = this.goal.rain > 0.03 ? 0 : p === 'after' ? 0.45 : 1; }
   jumpSun(s: Solar, pos: THREE.Vector3, look: THREE.Vector3) { this.setSolar(s, pos, look, 0.01); this.sunT = 1; this.sunNow.copy(this.sunTo); setSun(this.sunNow); }
 
   update(dt: number, pos: THREE.Vector3) {
@@ -103,6 +104,7 @@ export class WeatherManager {
       if (this.soak !== null) { const g = this.soak; let far = 0; for (const k of ['grass', 'leaf', 'soil', 'wood', 'metal', 'cloth', 'puddle', 'drip'] as const) { const d = g - wet[k]; wet[k] += C(d, -dt * 0.3, dt * 0.3); far = Math.max(far, Math.abs(d)); } if (g > 0.5) wet.air = Math.max(wet.air, wet.drip); if (far < 0.02) this.soak = null; }
     }
     W.wetGrass.value = wet.grass; W.wetLeaf.value = wet.leaf; W.wetSoil.value = wet.soil; W.wetWood.value = wet.wood; W.wetMetal.value = wet.metal; W.wetCloth.value = wet.cloth; W.puddle.value = wet.puddle; W.drip.value = wet.drip;
+    this.calm = C(this.calm + (n.rain > 0.03 || storm > 0.5 ? -dt / 9 : dt / 55), 0, 1); W.calm.value = this.calm;
     W.rainbow.value = S(wet.air, 0.12, 0.7) * S(open, 0.35, 0.9) * (1 - 0.3 * n.fog); W.flare.value = open * (1 - 0.7 * overcast);
     this.lightning(dt, storm, up);
   }

@@ -7,13 +7,14 @@ import { siteDir, siteFrame, dot, SUN_DIR, type V3 } from '../core/sphere.ts';
 import { PLANET_RADIUS } from '../core/constants.ts';
 
 const sites = { oak: SITES.oak.dir, house: SITES.house.dir, clothesline: SITES.clothesline.dir, trees: [SITES.oak, SITES.apple, SITES.birchA, SITES.birchB, SITES.birchC, SITES.pineA, SITES.pineB, SITES.pineC, SITES.deadTree, SITES.thornA, SITES.thornB].map((s) => s.dir) };
-interface Ctl { rpm: number; throttle: number; load: number; blade: number; cut: number; speed: number; gravel: number; soil: number; gust: number; elev: number; az: number; heading: number; fp: number; rough: number; tpDist: number }
-const base: Ctl = { rpm: 0, throttle: 0, load: 0, blade: 0, cut: 0, speed: 0, gravel: 0, soil: 0, gust: 0.35, elev: 17, az: -40, heading: 74, fp: 1, rough: 0.4, tpDist: 4.5 };
-const makeFrame = (): AudioFrame => ({ state: createMowerState(), dt: 1 / 60, time: 0, listenerPos: new THREE.Vector3(), listenerForward: new THREE.Vector3(), listenerUp: new THREE.Vector3(), mowerPos: new THREE.Vector3(), mowerFwd: new THREE.Vector3(), mowerUp: new THREE.Vector3(), sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true });
+interface Ctl { rpm: number; throttle: number; load: number; blade: number; cut: number; speed: number; gravel: number; soil: number; gust: number; elev: number; az: number; heading: number; fp: number; rough: number; tpDist: number; rain: number; puddle: number; drip: number; spray: number; exert: number }
+const base: Ctl = { rpm: 0, throttle: 0, load: 0, blade: 0, cut: 0, speed: 0, gravel: 0, soil: 0, gust: 0.35, elev: 17, az: -40, heading: 74, fp: 1, rough: 0.4, tpDist: 4.5, rain: 0, puddle: 0, drip: 0, spray: 0, exert: 0 };
+const makeFrame = (): AudioFrame => ({ state: createMowerState(), dt: 1 / 60, time: 0, listenerPos: new THREE.Vector3(), listenerForward: new THREE.Vector3(), listenerUp: new THREE.Vector3(), mowerPos: new THREE.Vector3(), mowerFwd: new THREE.Vector3(), mowerUp: new THREE.Vector3(), sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true, sky: { rain: 0, puddle: 0, leaf: 0, drip: 0, calm: 1, spray: 0 }, self: { exertion: 0, flow: 0 } });
 
 function pose(f: AudioFrame, c: Ctl, t: number, dt: number) {
   const s = f.state, dir = siteDir(c.elev, c.az), fr = siteFrame(dir, c.heading), v = (a: V3) => new THREE.Vector3(...a);
   f.dt = dt; f.time = t; s.rpm = c.rpm; s.throttle = c.throttle; s.load = c.load; s.bladeSpeed = c.blade; s.speed = c.speed; s.onGravel = c.gravel; f.cutting = c.cut; f.surface.gravel = c.gravel; f.surface.soil = c.soil; f.gust = c.gust; f.firstPerson = c.fp > 0.5;
+  Object.assign(f.sky, { rain: c.rain, puddle: c.puddle, drip: c.drip, spray: c.spray, calm: c.rain > 0.05 ? 0 : 1 }); f.self.exertion = c.exert; f.self.flow = Math.sin(t * (1.45 + 2.4 * c.exert));
   const w = c.speed * c.rough; for (let i = 0; i < 4; i++) s.susp[i] = 0.012 * w * (Math.sin(t * (7.3 + i * 1.7) + i * 2) * 0.6 + Math.sin(t * (13.1 + i) + i)) * 0.5;
   f.mowerPos.copy(v(dir)).multiplyScalar(PLANET_RADIUS); f.mowerUp.copy(v(dir)); f.mowerFwd.copy(v(fr.back)).negate(); f.listenerForward.copy(f.mowerFwd); f.listenerUp.copy(f.mowerUp);
   if (f.firstPerson) f.listenerPos.copy(f.mowerPos).addScaledVector(f.mowerUp, MOWER.eye[1]).addScaledVector(f.mowerFwd, -MOWER.eye[2]);
@@ -25,6 +26,7 @@ interface Scenario { dur: number; layers?: Layer[]; at(t: number, c: Ctl, s: Sou
 const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
 const gusty = (t: number) => 0.35 + 0.35 * Math.sin(t * 0.55) + 0.2 * Math.sin(t * 1.31 + 1) + 0.12 * Math.sin(t * 2.9);
 const solo = (layer: Layer, set: Partial<Ctl>, dur = 12): Scenario => ({ dur, layers: [layer], at: (_t, c, s, once) => { Object.assign(c, set); if ((set.rpm ?? 0) > 0 && once('ign')) s.ignition(true); } });
+const steps = (wet: number, soil: number, gravel: number, water: number, run = false): Scenario => ({ dur: 8, layers: ['self'], at(t, c, s, once) { c.exert = run ? Math.min(1, t / 6) : 0; const n = Math.floor(t * (run ? 2.7 : 1.85)); if (once('s' + n)) s.footstep({ side: (n % 2) as 0 | 1, strength: run ? 0.9 : 0.55, run, hard: run ? 0.6 : 0.2, water, gravel, soil, wet }); } });
 const drive = { rpm: 3100, throttle: 0.9, load: 0.5, blade: 1, cut: 0.8, speed: 2.4 } satisfies Partial<Ctl>;
 const SCENES: Record<string, Scenario> = {
   // whole-mix scenes
@@ -38,6 +40,11 @@ const SCENES: Record<string, Scenario> = {
   dawn: { dur: 45, at(t, c) { c.elev = -9; c.az = 40; c.gust = gusty(t) * 0.5; } },
   parkedNight: { dur: 45, at(t, c) { c.elev = -45; c.az = 20; c.gust = gusty(t) * 0.5; } },
   porch: { dur: 24, layers: ['house', 'cloth'], at(t, c) { c.elev = 22; c.az = 3; c.gust = gusty(t); } },
+  // weather and walking
+  rainLight: { dur: 14, at(t, c) { c.rain = 0.3; c.drip = 0.5; c.gust = gusty(t); } }, rainHeavy: { dur: 14, at(t, c) { c.rain = 0.8; c.puddle = 0.7; c.drip = 1; c.gust = gusty(t); } }, rainOak: { dur: 12, at(t, c) { c.elev = 9; c.az = 25; c.rain = 0.6; c.drip = 1; c.gust = gusty(t); } },
+  storm: { dur: 24, at(t, c, s, once) { c.rain = 1; c.puddle = 1; c.drip = 1; c.gust = 0.7 + 0.5 * Math.sin(t * 0.9); const d = new THREE.Vector3(1, 0, 0); if (t > 2 && once('a')) s.thunder({ dir: d, dist: 420, power: 0.8 }); if (t > 9 && once('b')) s.thunder({ dir: d, dist: 2300, power: 0.3 }); } },
+  after: { dur: 14, at(t, c) { c.elev = 9; c.az = 25; c.drip = 0.9; c.puddle = 0.8; c.gust = gusty(t); } }, wetDrive: { dur: 12, at(t, c, s, once) { if (once('on')) s.ignition(true); Object.assign(c, drive, { rain: 0.6, spray: 0.7, drip: 1 }); c.gust = gusty(t); } },
+  walkDry: steps(0, 0, 0, 0), walkWet: steps(1, 0, 0, 0), walkMud: steps(1, 1, 0, 0), walkGravel: steps(0, 0, 1, 0), walkPuddle: steps(1, 1, 0, 0.05), runDry: steps(0, 0, 0, 0, true), getOff: { dur: 5, layers: ['self'], at(t, _c, s, once) { for (const [a, w] of [[0.6, 'release'], [1, 'push'], [1.5, 'plate']] as const) if (t > a && once(w)) s.mount(w); if (t > 3 && once('sit')) s.mount('sit'); } },
   // single layers at their working point
   l_exhaust_idle: solo('exhaust', { rpm: 1200 }), l_exhaust_1800: solo('exhaust', { rpm: 1800, throttle: 0.4, speed: 1 }), l_exhaust_full: solo('exhaust', { ...drive }), l_engine_idle: solo('engine', { rpm: 1200 }), l_engine_full: solo('engine', { ...drive }),
   l_deck_free: solo('deck', { ...drive, cut: 0 }), l_deck_cut: solo('deck', { ...drive, cut: 1 }), l_gear_grass: solo('gear', { ...drive }), l_gear_gravel: solo('gear', { ...drive, gravel: 1 }), l_gear_soil: solo('gear', { ...drive, soil: 1 }),
@@ -68,7 +75,7 @@ const ui = document.getElementById('ui')!, snd = new Soundscape(sites), ctl = { 
 const button = (t: string, fn: () => void) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; ui.append(b); };
 let on = false, mute = false;
 button('Start audio', () => void snd.start()); button('Ignition on/off', () => { on = !on; ctl.rpm = on ? 1200 : 0; snd.ignition(on); }); button('Bump', () => snd.bump(0.7)); button('Mute', () => { mute = !mute; snd.setMuted(mute); });
-const range: Record<keyof Ctl, [number, number]> = { rpm: [0, 3300], throttle: [0, 1], load: [0, 1], blade: [0, 1], cut: [0, 1], speed: [0, 3.5], gravel: [0, 1], soil: [0, 1], gust: [0, 1.3], elev: [-89, 89], az: [-180, 180], heading: [-180, 180], fp: [0, 1], rough: [0, 1], tpDist: [2, 9] };
+const range: Record<keyof Ctl, [number, number]> = { rpm: [0, 3300], throttle: [0, 1], load: [0, 1], blade: [0, 1], cut: [0, 1], speed: [0, 3.5], gravel: [0, 1], soil: [0, 1], gust: [0, 1.3], elev: [-89, 89], az: [-180, 180], heading: [-180, 180], fp: [0, 1], rough: [0, 1], tpDist: [2, 9], rain: [0, 1], puddle: [0, 1], drip: [0, 1], spray: [0, 1], exert: [0, 1] };
 for (const key of Object.keys(range) as (keyof Ctl)[]) { const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('span'); i.type = 'range'; i.min = String(range[key][0]); i.max = String(range[key][1]); i.step = 'any'; i.value = String(ctl[key]); o.textContent = i.value; i.oninput = () => { ctl[key] = Number(i.value); o.textContent = Number(i.value).toFixed(2); }; l.append(key, i, o); ui.append(l); }
 const fs = document.createElement('fieldset'); ui.append(fs); const picked = new Set<Layer>();
 for (const l of LAYERS) { const lab = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.onchange = () => { if (i.checked) picked.add(l); else picked.delete(l); snd.solo(picked.size ? [...picked] : null); }; lab.append('solo ' + l, i); fs.append(lab); }

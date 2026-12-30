@@ -97,7 +97,7 @@ export class Fx {
       m.vertexNode = Fn(() => {
         const s = attribute('sA', 'vec4'), v = attribute('sV', 'vec4'), age = U.time.sub(s.w).toVar(), up = normalize(s.xyz), r = hash31(s.xyz.mul(97).add(v.xyz)).toVar(), mud = step(1, v.w), k = 1.1;
         const e = exp(age.mul(-k)), vt = up.mul(-9.81 / k), p = s.xyz.add(v.xyz.sub(vt).mul(e.oneMinus()).div(k)).add(vt.mul(age)).toVar(), vel = v.xyz.sub(vt).mul(e).add(vt).toVar(), ground = surfaceA(normalize(p)).x.add(R).add(max(pondDepth(normalize(p)), 0));
-        const d = length(p.sub(U.camPos)), dir = normalize(vel), side = normalize(cross(dir, p.sub(U.camPos))), w = max(fract(v.w).mul(0.011).add(0.0022).mul(r.x.mul(0.8).add(0.5)), d.mul(PX).mul(1.6)), len = w.add(length(vel).mul(0.011)), on = step(0, age).mul(step(age, 1.6)).mul(step(ground, length(p)));
+        const d = length(p.sub(U.camPos)), dir = normalize(vel), side = normalize(cross(dir, p.sub(U.camPos))), w = max(fract(v.w).mul(0.019).add(0.003).mul(r.x.mul(0.8).add(0.5)), d.mul(PX).mul(1.6)), len = w.add(length(vel).mul(0.016)), on = step(0, age).mul(step(age, 1.6)).mul(step(ground, length(p)));
         const q = p.add(dir.mul(len.mul(positionGeometry.y.sub(0.5)))).add(side.mul(positionGeometry.x.mul(w)));
         vA.assign(vec4(positionGeometry.x.mul(2), positionGeometry.y.mul(2).sub(1), on, mud)); vP.assign(q); const li = lightAt(p, float(0.5)); vC.assign(mix(li.mul(1.5), li.mul(vec3(0.24, 0.165, 0.1)), mud)); return select(on.lessThan(0.5), vec4(0, 0, -2, 1), clipOf(q));
       })();
@@ -169,7 +169,7 @@ export class Fx {
     for (const [o, b] of [[this.offNear, NEAR], [this.offFar, FAR]] as const) { const v = o.value as THREE.Vector3; v.addScaledVector(this.vel.value, dt); v.x %= b * 4; v.y %= b * 4; v.z %= b * 4; }
     const lo = this.leafOff.value as THREE.Vector3; lo.addScaledVector(this.v, dt * 1.5); lo.x %= 52; lo.y %= 52; lo.z %= 52; this.mower.value.copy(mower);
     const want = THREE.MathUtils.smoothstep(wind, 1.25, 1.85); this.leaf += (want - this.leaf) * (1 - Math.exp(-dt * 0.4)); this.leafK.value = this.leaf;
-    this.boltAge += dt; this.boltT.value = this.boltAge; const f = W.flash.value as number; this.boltK.value = this.boltAge < 0.9 ? (reduced ? 0.25 : 1) * Math.min(3, f * 5 / Math.max(0.12, this.boltPower)) * 0.9 / Math.max(1e-3, exposure) : 0; this.boltAt.value.copy(cam);
+    this.boltAge += dt; this.boltT.value = this.boltAge; const f = W.flash.value as number; this.boltK.value = this.boltAge < 0.9 && (W.storm.value as number) > 0.25 ? (reduced ? 0.25 : 1) * Math.min(3, f * 5 / Math.max(0.12, this.boltPower)) * 0.9 / Math.max(1e-3, exposure) : 0; this.boltAt.value.copy(cam);
     M.rain!.visible = rain > 0.004 || (W.drip.value as number) > 0.01; M.splash!.visible = rain > 0.004; M.leaves!.visible = this.leaf > 0.01; M.bolt!.visible = this.boltK.value > 0.001; M.spray!.visible = t - this.lastSpray < 2;
     if (this.hi >= 0) { for (const x of [this.sA, this.sV]) { x.clearUpdateRanges(); x.addUpdateRange(this.lo * 4, (this.hi - this.lo + 1) * 4); x.needsUpdate = true; } (M.spray!.geometry as THREE.InstancedBufferGeometry).instanceCount = this.used; this.lo = 1e9; this.hi = -1; }
   }

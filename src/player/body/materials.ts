@@ -1,6 +1,7 @@
 /** Denim, boot leather and straw for the driver. */
 import * as THREE from 'three/webgpu';
 import { TSL } from '../../core/tsl.ts';
+import { W } from '../../core/uniforms.ts';
 import { bumpNormal, noise3 } from '../../core/shaderLib.ts';
 const { attribute, uv, vec3, float, mix, smoothstep, positionGeometry, positionView, max, abs, sin, fract, step, normalView, positionViewDirection } = TSL;
 const pixel = () => max(positionView.dFdx().length(), positionView.dFdy().length());
@@ -20,7 +21,7 @@ export function createLeatherMaterial(): THREE.Material {
   const scuff = smoothstep(0.55, 0.75, noise3(p.mul(vec3(38, 90, 34))).r.mul(0.6).add(wear.mul(0.42))).add(wear.mul(0.3)).clamp(0, 1), sole = is(0.25), belt = is(0.5), brace = is(0.75), brass = is(1);
   let c = mix(vec3(0.108, 0.056, 0.03), vec3(0.155, 0.088, 0.05), n.r); c = mix(c, vec3(0.275, 0.195, 0.135), scuff.mul(0.75)); c = mix(c, vec3(0.034, 0.031, 0.029), sole);
   c = mix(c, mix(vec3(0.062, 0.035, 0.02), vec3(0.17, 0.1, 0.058), wear.mul(0.8).add(f.r.sub(0.5))), belt); const web = sin(u.y.mul(Math.PI * 2 / 0.0021)).mul(0.5).add(0.5); c = mix(c, mix(vec3(0.115, 0.045, 0.032), vec3(0.2, 0.1, 0.072), wear.mul(0.7).add(f.r.sub(0.4)).clamp(0, 1)).mul(web.mul(0.25).add(0.85)).mul(mix(1, 0.6, smoothstep(0.0095, 0.0105, abs(u.x)).mul(smoothstep(0.0125, 0.0115, abs(u.x))))), brace);
-  const mud = smoothstep(0.35, 0.62, low.mul(0.62).add(n.b.mul(0.2)).add(f.r.mul(0.32)).sub(ao.mul(0.08))).mul(brace.add(belt).add(brass).oneMinus().clamp(0, 1)); c = mix(c, vec3(0.185, 0.14, 0.092).mul(f.g.mul(0.5).add(0.7)), mud.mul(0.8)); c = mix(c, vec3(0.46, 0.34, 0.16), brass);
+  const mud = smoothstep(0.35, 0.62, low.mul(0.62).add(W.bootMud.mul(0.45)).add(n.b.mul(0.2)).add(f.r.mul(0.32)).sub(ao.mul(0.08))).mul(brace.add(belt).add(brass).oneMinus().clamp(0, 1)); c = mix(c, mix(vec3(0.185, 0.14, 0.092), vec3(0.085, 0.06, 0.036), W.bootMud).mul(f.g.mul(0.5).add(0.7)), mud.mul(0.8)); c = mix(c, vec3(0.46, 0.34, 0.16), brass);
   m.colorNode = c.mul(ao.mul(0.35).add(0.65)); m.metalnessNode = brass.mul(0.92); m.normalNode = bumpNormal(g.g.mul(-0.00016).add(f.r.mul(0.0005)).add(web.mul(0.0002).mul(brace)).mul(brass.oneMinus()));
   m.roughnessNode = mix(float(0.55).add(scuff.mul(0.2)).add(mud.mul(0.35)).add(brace.mul(0.3)).add(f.r.sub(0.5).mul(0.3)), float(0.34), brass).clamp(0.3, 0.97); m.aoNode = ao; return m;
 }

@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { Asset } from '../core/asset.ts';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W } from '../core/uniforms.ts';
 import { Rng } from '../core/rng.ts';
 import { norm, type V3 } from '../core/sphere.ts';
 import { merge, spline, sweep, type Geo } from '../geo/builders.ts';
@@ -88,7 +88,7 @@ export function createButterflies(count: number, centres: V3[], opts: ButterflyO
       const flying = mix(0.30, 0.34, bout).add(stroke.mul(amp).mul(1.02));
       const bask = mix(sp.perchOpen[0], sp.perchOpen[1], smoothstep(-0.7, 0.7, sin(U.time.mul(0.9).add(seed.y))));
       const ang = mix(flying, bask, smoothstep(0.75, 1, rest)).mul(isWing);
-      const p = positionGeometry.mul(home.w), ca = cos(ang), sa = sin(ang);
+      const p = positionGeometry.mul(home.w).mul(smoothstep(0, 0.12, W.calm.sub(fract(seed.y.mul(3.7)).mul(0.8)))), ca = cos(ang), sa = sin(ang);
       const lx = p.x.mul(ca).sub(p.y.mul(sa).mul(side)), ly = p.x.mul(side).mul(sa).add(p.y.mul(ca));
       const q = mix(p, vec3(lx, ly, p.z), isWing);
       const n0 = attribute('normal', 'vec3'), nr = mix(n0, vec3(n0.x.mul(ca).sub(n0.y.mul(sa).mul(side)), n0.x.mul(side).mul(sa).add(n0.y.mul(ca)), n0.z), isWing);

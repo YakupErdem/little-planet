@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { Asset } from '../core/asset.ts';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W } from '../core/uniforms.ts';
 import { Rng } from '../core/rng.ts';
 import { dot as dot3, norm, siteDir, SUN_DIR, type V3 } from '../core/sphere.ts';
 import { SITES } from '../world/layout.ts';
@@ -31,7 +31,7 @@ export function createFireflies(count = 60, opts: FireflyOptions = {}): Asset {
     const s = ph.sub(0.32), j = s.mul(s).mul(5).clamp(0, 0.35).mul(smoothstep(1, 0.6, ph)), h = seed.z.mul(0.9).add(0.35).add(sin(t.mul(0.33).add(seed.y.mul(5))).mul(0.22)).add(j);
     const d = normalize(up.mul(22).add(e1.mul(x)).add(e2.mul(z))), p = d.mul(groundRadius(d).add(max(h, 0.15))).toVar();
     const jit = fract(sin(k.mul(12.98).add(seed.x)).mul(43758.5)), on = smoothstep(0.24, 0.30, ph).mul(smoothstep(0.50, 0.33, ph)).mul(jit.mul(0.5).add(0.6)); // quick rise, slow fall
-    const flicker = sin(t.mul(23).add(seed.x.mul(9))).mul(0.06).add(0.97), dark = smoothstep(-0.139, -0.225, dot(d, U.sunDir));
+    const flicker = sin(t.mul(23).add(seed.x.mul(9))).mul(0.06).add(0.97), dark = smoothstep(-0.139, -0.225, dot(d, U.sunDir)).mul(W.calm);
     const clip = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1))).toVar(), px = cameraProjectionMatrix.element(1).y.mul(viewportSize.y).mul(0.5).div(max(clip.w, 0.05));
     const lamp = px.mul(0.0021), core = max(lamp, 1.25), halo = clamp(px.mul(0.024), 9, 70), e = on.mul(flicker).mul(dark); // lantern ~4 mm
     vC.assign(vec3(0.56, 0.92, 0.075).mul(e)); vQ.assign(vec3(positionGeometry.xy, core.div(halo)));

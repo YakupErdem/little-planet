@@ -43,6 +43,7 @@ export const U = {
 
 /** Weather as the shaders see it. Written once per frame by src/weather/WeatherManager.ts, nowhere else. At rest every value is neutral: the clear day the planet was lit for. */
 export const W = {
+  /** 1: animals are out; 0: everything has taken cover from the rain. */ calm: u(1),
   /** Shift of the cloud map (0 = scattered fair-weather clouds), closing of the deck 0..1, and darkness of its water 0..1. */
   cover: u(0), overcast: u(0), storm: u(0), /** clock that carries the clouds, faster in wind */ cloudT: u(0),
   /** Share of direct sun left, and multiplier for the light of the sky. */
@@ -53,7 +54,7 @@ export const W = {
   /** Water on surfaces 0..1, each with its own rate of drying. */
   wetGrass: u(0), wetLeaf: u(0), wetSoil: u(0), wetWood: u(0), wetMetal: u(0), wetCloth: u(0),
   /** Fill level of the hollows 0..1, and water dripping from crowns and eaves 0..1. */
-  puddle: u(0), drip: u(0),
+  puddle: u(0), drip: u(0), /** fresh mud on the machine and on the boots */ tyreMud: u(0), bootMud: u(0),
   /** Direction toward the last lightning flash and its present brightness. */
   flashDir: u(new THREE.Vector3(0, 1, 0)), flash: u(0),
   rainbow: u(0), flare: u(0), /** richer dusk colours when the player has moved the sun, 0..1 */ afterglow: u(0),

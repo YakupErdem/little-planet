@@ -4,13 +4,14 @@ import { App } from './App.ts';
 import { PRESETS, type PresetName } from './core/quality.ts';
 import type { Action } from './core/Input.ts';
 import { Interface } from './ui/Interface.ts';
+import { WeatherPanel } from './ui/WeatherPanel.ts';
 import { PRESET_NAMES, SOLAR_NAMES } from './weather/WeatherManager.ts';
 
 const q = new URLSearchParams(location.search), store = { get: (k: string) => { try { return localStorage.getItem(`little-planet:${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`little-planet:${k}`, v); } catch { /* private window */ } } };
 const pick = q.get('q') ?? store.get('quality') ?? ('gpu' in navigator ? 'high' : 'medium'), preset = (pick in PRESETS ? pick : 'high') as PresetName;
 let sound = store.get('sound') !== 'off', playing = false;
 const ui = new Interface(preset, sound), app = new App(document.getElementById('stage')!, preset);
-Object.assign(window, { __app: app, __ui: ui });
+const panel = new WeatherPanel(ui.root, app, store); Object.assign(window, { __app: app, __ui: ui, __panel: panel });
 
 const CAMERA = { first: 'In the seat', third: 'Following behind', orbit: 'Watching from the meadow' } as const;
 function resume() {
@@ -20,7 +21,7 @@ function resume() {
   void Promise.resolve(app.renderer.domElement.requestPointerLock?.()).catch(() => {});
   if (!again) ui.say('W to roll forward, mouse to look around', 'E lowers the blades', 'Follow the ruts and the light will change');
 }
-function pause() { if (!playing || app.attract) return; app.attract = true; app.input.enabled = false; if (document.pointerLockElement) document.exitPointerLock(); ui.openMenu(true); }
+function pause() { if (!playing || app.attract) return; panel.close(); app.attract = true; app.input.enabled = false; if (document.pointerLockElement) document.exitPointerLock(); ui.openMenu(true); }
 const look = new Vector3(); let walked = false;
 const act: Record<Action, () => void> = {
   camera: () => { if (app.rig.photo) return; app.rig.cycle(); ui.say(CAMERA[app.rig.mode]); },
@@ -29,20 +30,21 @@ const act: Record<Action, () => void> = {
   photo: () => { ui.say(app.rig.togglePhoto() ? 'Photo mode. WASD and Space to move, wheel to zoom, P to return' : CAMERA[app.rig.mode]); },
   reset: () => { if (!app.world.walker.seated) return; app.physics.recover(); ui.say('Back on its wheels'); },
   mount: () => { if (app.rig.photo) return; const r = app.mount(); if (r === 'blocked') ui.say('No room to step down here'); else if (r === 'far') ui.say('The mower is too far away'); else if (r === 'off' && !walked) { walked = true; ui.say('WASD to walk, Shift to run', 'Space jumps, Ctrl crouches', 'F beside the mower to climb back on'); } },
-  weather: () => ui.say(PRESET_NAMES[app.weather.next()]),
+  weather: () => { ui.say(PRESET_NAMES[app.weather.next()]); },
   sun: () => { app.camera.getWorldDirection(look); ui.say(SOLAR_NAMES[app.weather.nextSolar(app.camera.position, look)]); },
-  panel: () => {},
+  panel: () => { if (panel.open) { panel.close(); void Promise.resolve(app.renderer.domElement.requestPointerLock?.()).catch(() => {}); } else if (!app.rig.photo) { panel.show(); if (document.pointerLockElement) document.exitPointerLock(); } },
   hud: () => ui.toggleCaptions(), stats: () => ui.toggleStats(), menu: pause,
 };
 app.input.onAction = (a) => act[a]();
 // Escape releases the pointer without a key event, so losing the lock also means "pause"
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && document.hasFocus()) pause(); });
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) panel.close(); else if (document.hasFocus() && !panel.open) pause(); });
 ui.onStart = resume;
 ui.onSound = (on) => { sound = on; store.set('sound', on ? 'on' : 'off'); app.audio?.setMuted(!on); };
 ui.onQuality = (p) => { store.set('quality', p); const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.href; };
 
-let statT = 0;
+let statT = 0, hintT = 0;
 app.onFrame = (dt) => {
+  if ((hintT += dt) > 0.2) { hintT = 0; const w = app.world.walker, r = w.onFoot && !app.attract && !app.rig.photo ? w.canEnter(app.physics) : 0; ui.hint(r !== 0 ? 'F to climb on' : ''); panel.refresh(); }
   if (!ui.statsOn || (statT += dt) < 0.25) return; statT = 0; const p = app.perf, r = app.renderer.domElement, s = app.scale;
   ui.setStats([`${p.fps.toFixed(0).padStart(4)} fps   ${p.frameMs.toFixed(1)} ms`, `cpu  ${p.cpu.toFixed(1)} ms   gpu ${p.gpu ? `${p.gpu.toFixed(1)} ms` : 'add ?perf'}`, `${r.width}x${r.height} from ${Math.round(r.width * s)}x${Math.round(r.height * s)}`,
     `${p.draws} draws   ${(p.tris / 1e6).toFixed(2)} M triangles`, `${(app.grass.visibleBlades / 1e3).toFixed(0)}k blades of ${(app.grass.totalBlades / 1e6).toFixed(1)} M`, `${app.quality.name}   ${app.backend}`].join('\n'));

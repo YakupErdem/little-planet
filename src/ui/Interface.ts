@@ -3,7 +3,7 @@ import './style.css';
 import type { PresetName } from '../core/quality.ts';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const KEYS = [['W A S D', 'drive'], ['Mouse', 'look around'], ['Shift', 'full throttle'], ['Space', 'brake'], ['E', 'blades'], ['F', 'headlights'], ['C', 'change camera'], ['P', 'photo mode'], ['R', 'back on its wheels'], ['H', 'hide captions'], ['F3', 'performance']] as const;
+const KEYS = [['W A S D', 'drive, walk'], ['Mouse', 'look around'], ['F', 'climb off and on'], ['Shift', 'full throttle, run'], ['Space', 'brake, jump'], ['Ctrl', 'crouch'], ['E', 'blades'], ['L', 'headlights'], ['Tab', 'weather and light'], ['V', 'next weather'], ['T', 'next light'], ['C', 'change camera'], ['P', 'photo mode'], ['R', 'back on its wheels'], ['H', 'hide all words'], ['F3', 'performance']] as const;
 const QUALITY: [PresetName, string, string][] = [
   ['low', 'Low', 'For integrated graphics.'], ['medium', 'Medium', 'Lighter grass and shadows.'], ['high', 'High', 'The intended look at 1080p.'],
   ['ultra', 'Ultra', 'Denser meadow, sharper image. Wants a strong GPU.'], ['cinematic', 'Cinematic', 'For photographs. Not meant to run smoothly.'],
@@ -12,7 +12,7 @@ const QUALITY: [PresetName, string, string][] = [
 export class Interface {
   readonly root = el('div'); private veil = el('div', 'veil'); private load = el('div', 'loading'); private loadText = el('span'); private bar = el('i');
   private menu = el('section', 'menu'); private go = el('button', 'go', 'Start the engine'); private lead = el('p', '', 'One mower, one very small world. Drive far enough and the evening comes to you.'); private note = el('div', 'note'); private cap = el('div', 'caption'); private stats = el('pre', 'stats');
-  private timer = 0; private queue: string[] = []; statsOn = false; captionsOn = true;
+  private hintEl = el('div', 'hint'); private timer = 0; private queue: string[] = []; statsOn = false; captionsOn = true;
   onStart = () => {}; onQuality: (q: PresetName) => void = () => {}; onSound: (on: boolean) => void = () => {};
 
   constructor(quality: PresetName, sound: boolean) {
@@ -27,7 +27,7 @@ export class Interface {
     col.append(el('h1', '', 'Little Planet'), this.lead, this.go, dl, this.note);
     const keys = el('div', 'keys'); for (const [k, v] of KEYS) keys.append(el('b', '', k), el('span', '', v));
     this.menu.append(col, keys); this.go.addEventListener('click', () => this.onStart());
-    this.root.append(this.veil, this.menu, this.cap, this.stats, this.load); document.body.append(this.root);
+    this.root.append(this.veil, this.menu, this.hintEl, this.cap, this.stats, this.load); document.body.append(this.root);
   }
   progress(label: string, k: number) { if (label) this.loadText.textContent = label; this.bar.style.transform = `scaleX(${k})`; }
   ready() { this.load.classList.add('gone'); this.veil.classList.add('gone'); this.openMenu(false); }
@@ -36,6 +36,8 @@ export class Interface {
   /** Show a line for a moment; several lines play one after another. */
   say(...lines: string[]) { clearTimeout(this.timer); this.queue = lines; this.next(); }
   private next() { const l = this.queue.shift(); if (!l) { this.cap.classList.remove('on'); return; } this.cap.textContent = l; this.cap.classList.add('on'); this.timer = window.setTimeout(() => { this.cap.classList.remove('on'); this.timer = window.setTimeout(() => this.next(), 700); }, 1500 + l.length * 42); }
+  /** A quiet standing line: what F would do here. Empty hides it. */
+  hint(t: string) { if (t) this.hintEl.textContent = t; this.hintEl.classList.toggle('on', !!t); }
   toggleCaptions() { this.captionsOn = !this.captionsOn; this.root.classList.toggle('hidden', !this.captionsOn); }
   toggleStats() { this.statsOn = !this.statsOn; this.stats.classList.toggle('on', this.statsOn); }
   setStats(t: string) { this.stats.textContent = t; }

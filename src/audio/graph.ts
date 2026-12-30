@@ -3,12 +3,13 @@ import common from './worklet/common.js?raw';
 import mower from './worklet/mower.js?raw';
 import air from './worklet/air.js?raw';
 import fauna from './worklet/fauna.js?raw';
+import wet from './worklet/wet.js?raw';
 import { PLANET_RADIUS } from '../core/constants.ts';
 import type { Rng } from '../core/rng.ts';
 
 /** The sources are inlined strings, so this works the same from the dev server, a sub-path or any static host. */
 export async function loadWorklets(ctx: BaseAudioContext) {
-  const url = URL.createObjectURL(new Blob([common, mower, air, fauna].map((s) => s + '\n'), { type: 'text/javascript' }));
+  const url = URL.createObjectURL(new Blob([common, mower, air, fauna, wet].map((s) => s + '\n'), { type: 'text/javascript' }));
   try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
 }
 
