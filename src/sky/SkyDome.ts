@@ -1,0 +1,39 @@
+/** Background: scattering tables, sun and moon discs, stars and the volumetric cloud layer. */
+import * as THREE from 'three/webgpu';
+import { TSL, type N } from '../core/tsl.ts';
+import { U } from '../core/uniforms.ts';
+import { hash31, noise3, skyRadiance, sunColorAt, sunElevEff } from '../core/shaderLib.ts';
+import type { Clouds } from './Clouds.ts';
+const { Fn, vec3, vec4, float, normalize, dot, mix, smoothstep, floor, fract, max, abs, sqrt, exp, sin, screenUV, positionLocal, mrt, varying, cross } = TSL;
+
+export function createSkyDome(clouds: Clouds): THREE.Mesh {
+  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'sky'; m.side = THREE.BackSide; m.depthWrite = false; m.fog = false;
+  const vDir = varying(positionLocal);
+  m.positionNode = positionLocal;
+  m.colorNode = Fn(() => {
+    const d = normalize(vDir).toVar(), sky = skyRadiance(d, U.camUp, U.camDip).toVar();
+    const e = sunElevEff(U.camUp), nightK = smoothstep(-0.02, -0.24, e).toVar();
+    // stars: hashed cells on a sphere of directions, magnitude distribution skewed to faint
+    const star = (scale: number, thr: number) => { const q = d.mul(scale), c = floor(q), r = hash31(c), f = fract(q).sub(r.mul(0.6).add(0.2)), g = exp(dot(f, f).mul(-scale * 4.2)); const mag = smoothstep(thr, 1, r.z).pow(3); return mix(vec3(1, 0.82, 0.66), vec3(0.72, 0.84, 1), r.x).mul(g.mul(mag)).mul(sin(U.time.mul(r.y.mul(5).add(2)).add(r.x.mul(40))).mul(0.18).add(0.9)); };
+    const horizonK = smoothstep(-0.28, 0.35, dot(d, U.camUp)), ax = normalize(vec3(0.5, 0.42, -0.76)), band = exp(dot(d, ax).pow(2).mul(-26)), mw = noise3(d.mul(0.9)).r.mul(noise3(d.mul(2.3)).a.mul(0.8).add(0.5));
+    sky.addAssign(star(120, 0.8).mul(2.6).add(star(230, 0.68).mul(1.6)).add(vec3(0.5, 0.56, 0.72).mul(band.mul(smoothstep(0.18, 0.55, mw)).mul(0.03))).mul(nightK.mul(horizonK)).mul(0.5));
+    // sun disc with limb darkening; 0.53 degrees across
+    const cs = dot(d, U.sunDir), r = sqrt(max(float(1).sub(cs.mul(cs)), 0)).div(0.0052), disc = smoothstep(1.05, 0.95, r).mul(cs.greaterThan(0)), limb = float(1).sub(float(0.55).mul(float(1).sub(sqrt(max(float(1).sub(r.mul(r)), 0)))));
+    const sunC = sunColorAt(U.camPos);
+    sky.addAssign(sunC.mul(disc.mul(limb).mul(210).add(exp(r.mul(-0.5)).mul(22)).add(exp(r.mul(-0.12)).mul(0.6)).add(exp(r.mul(-0.03)).mul(0.035)).mul(smoothstep(-0.2, 0.2, cs)))); // aureole
+    // moon: slightly enlarged, maria and earthshine-free full phase
+    const cm = dot(d, U.moonDir), mr = sqrt(max(float(1).sub(cm.mul(cm)), 0)).div(0.0105), md = smoothstep(1.03, 0.97, mr).mul(cm.greaterThan(0)), mt = normalize(cross(U.moonDir, vec3(0, 0, 1)));
+    const mc = noise3(vec3(dot(d, mt), dot(d, cross(U.moonDir, mt)), 0.3).mul(17)), alb = smoothstep(0.35, 0.62, mc.r).mul(0.5).add(0.5).mul(mc.b.mul(0.2).add(0.9));
+    sky.assign(mix(sky, vec3(1, 0.96, 0.88).mul(alb).mul(U.moonE.mul(4.2)).add(sky.mul(0.4)), md));
+    sky.addAssign(vec3(0.6, 0.75, 1).mul(exp(mr.mul(-0.16)).mul(0.011)).mul(nightK));
+    const c = clouds.node.sample(screenUV).level(0);
+    void abs;
+    return vec4(sky.mul(c.a).add(c.rgb), 1);
+  })();
+  const far = (vp: N) => { const p = vp.mul(vec4(U.camPos.add(normalize(vDir).mul(1000)), 1)); return p.xy.div(p.w); };
+  m.mrtNode = mrt({ velocity: far(U.viewProj).sub(far(U.prevViewProj)) });
+  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(120, 3), m);
+  mesh.frustumCulled = false; mesh.renderOrder = 1000; mesh.name = 'sky';
+  mesh.onBeforeRender = (_r, _s, cam) => { void cam; };
+  return mesh;
+}

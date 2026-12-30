@@ -1,0 +1,125 @@
+/**
+ * Everything standing on the planet: builds the assets, sets them on the terrain, registers their
+ * colliders, drives their animation, and hides whatever is below the horizon.
+ */
+import { breathe } from '../core/breathe.ts';
+import * as THREE from 'three/webgpu';
+import { mergeShadowCasters } from '../core/shadowProxy.ts';
+import { U } from '../core/uniforms.ts';
+import { terrainHeight } from '../core/baked.ts';
+import { PLANET_RADIUS as R } from '../core/constants.ts';
+import { siteDir, siteFrame, type V3 } from '../core/sphere.ts';
+import { placeOnPlanet, type Asset, type FrameInfo, type WorldCollider } from '../core/asset.ts';
+import type { Quality } from '../core/quality.ts';
+import type { MowerPhysics } from '../vehicle/MowerPhysics.ts';
+import type { MowerState } from '../vehicle/spec.ts';
+import { Clippings } from '../grass/Clippings.ts';
+import { gustAt } from '../core/wind.ts';
+import { TSL, type N } from '../core/tsl.ts';
+import type { CutMask } from './CutMask.ts';
+import { PATHS, SITES, type Site } from './layout.ts';
+
+type Mod = Record<string, (...a: never[]) => unknown>;
+type MowerAsset = Asset & { apply(s: MowerState, dt: number): void };
+type PosedAsset = Asset & { pose(s: MowerState, dt: number, time: number): void; setView?(first: boolean): void };
+interface Placed { asset: Asset; meshes: THREE.Object3D[]; c: THREE.Vector3; r: number; hidden: boolean }
+const modules = import.meta.glob(['../props/*/index.ts', '../flora/trees/index.ts', '../flora/cover/GroundCover.ts', '../life/index.ts', '../vehicle/model/index.ts', '../player/arms/index.ts', '../player/body/index.ts']) as Record<string, () => Promise<Mod>>;
+
+export class World {
+  colliders: WorldCollider[] = []; readonly info: FrameInfo; mower: MowerAsset | null = null; arms: PosedAsset | null = null; driver: PosedAsset | null = null;
+  private placed: Placed[] = []; private free: Asset[] = []; private clippings: Clippings; private scene: THREE.Scene; private p: MowerPhysics; private q: Quality; private cut: CutMask;
+  private beam = new THREE.SpotLight(0xffe2b8, 0, 26, 0.62, 0.75, 1.7); private lamp = new THREE.PointLight(0xffb266, 0, 9, 1.8); private lamps: THREE.Vector3[] = []; private beamK = 0; private v = new THREE.Vector3(); private n = new THREE.Vector3();
+  constructor(scene: THREE.Scene, cut: CutMask, q: Quality, p: MowerPhysics) {
+    this.scene = scene; this.q = q; this.cut = cut; this.clippings = new Clippings(q.clippings, cut); scene.add(this.clippings.mesh, this.beam, this.beam.target, this.lamp); this.p = p;
+    this.info = { time: 0, dt: 0, camera: null as unknown as THREE.PerspectiveCamera, playerPos: p.pos, playerVel: p.vel, sunElevation: 0, night: 0, gust: 0 };
+  }
+
+  async build(progress: (label: string, k: number) => void) {
+    const get = async (path: string): Promise<Mod> => { const f = modules[path]; if (!f) return {}; try { return await f(); } catch (e) { console.error(`world: ${path}`, e); return {}; } };
+    let done = 0; const total = 30;
+    /** One missing or failing prop must not take the world down; it is reported and skipped. */
+    const make = async <T,>(label: string, m: Mod, name: string, ...args: unknown[]): Promise<T | null> => {
+      progress(label, Math.min(1, ++done / total)); await breathe(); const f = m[name] as unknown as ((...a: unknown[]) => T) | undefined;
+      if (!f) { missing.push(name); return null; } try { return f(...args); } catch (e) { console.error(`world: ${name}`, e); return null; }
+    };
+    const missing: string[] = [];
+
+    const vm = await get('../vehicle/model/index.ts'); this.mower = await make<MowerAsset>('Wheeling out the mower', vm, 'createMower');
+    if (this.mower) { mergeShadowCasters(this.mower.object); this.scene.add(this.mower.object); }
+    const arms = await get('../player/arms/index.ts'), body = await get('../player/body/index.ts'); if (arms.preloadArms) await (arms.preloadArms as unknown as () => Promise<void>)();
+    this.arms = await make<PosedAsset>('Rolling up sleeves', arms, 'createArms'); if (body.preloadBody) await (body.preloadBody as unknown as () => Promise<void>)(); this.driver = await make<PosedAsset>('Rolling up sleeves', body, 'createDriver');
+    const seat = this.mower?.anchors?.chassis ?? this.mower?.object; if (seat) for (const a of [this.arms, this.driver]) if (a) seat.add(a.object);
+
+    const farm = await get('../props/farmhouse/index.ts'), yard = await get('../props/yard/index.ts'), trees = await get('../flora/trees/index.ts'), life = await get('../life/index.ts');
+    const house = await make<Asset>('Opening the farmhouse', farm, 'createFarmhouse'); if (house) this.stand(house, SITES.house, 0, -0.02);
+    const bike = await make<Asset>('Leaning the bicycle', yard, 'createBicycle'); if (bike && house?.anchors?.bikeWall) this.attach(bike, house.anchors.bikeWall, true);
+    const cat = await make<Asset>('Leaving the cat asleep', life, 'createCat'); if (cat && house?.anchors?.catSpot) this.attach(cat, house.anchors.catSpot, false);
+    for (const [label, name, site, off] of [['Hanging out the washing', 'createClothesline', SITES.clothesline, 0.35], ['Watering the garden', 'createGarden', SITES.garden, 1.2], ['Raising the flag', 'createMailbox', SITES.mailbox, 0.1], ['Setting down a bench', 'createBench', SITES.bench, 0.4], ['Splitting firewood', 'createWoodpile', SITES.woodpile, 0.5]] as const) {
+      const a = await make<Asset>(label, yard, name); if (a) { this.stand(a, site, off); if (a.anchors?.lamp) this.lamps.push(a.anchors.lamp.getWorldPosition(new THREE.Vector3())); }
+    }
+    const can = await make<Asset>('Watering the garden', yard, 'createWateringCan'); if (can) this.stand(can, { dir: siteDir(39.2, 8.4), heading: 118, elev: 0, az: 0 }, 0.08);
+    if (house?.anchors?.porchLamp) this.lamps.push(house.anchors.porchLamp.getWorldPosition(new THREE.Vector3()));
+    const path = await make<THREE.Object3D>('Laying the footpath', yard, 'createFootpath', PATHS.footpath, 3); if (path) this.add({ object: path });
+    for (const [i, f] of [PATHS.fenceWest, PATHS.fenceWest2, PATHS.fenceNight].entries()) { const o = await make<THREE.Object3D & { colliders: WorldCollider[] }>('Mending the fence', yard, 'createFence', f, i + 2); if (o) { this.add({ object: o }); this.colliders.push(...o.colliders); } }
+
+    const perches: V3[] = [];
+    for (const [name, args, site] of [['createOak', [], SITES.oak], ['createAppleTree', [], SITES.apple], ['createBirch', [1], SITES.birchA], ['createBirch', [2], SITES.birchB], ['createBirch', [3], SITES.birchC], ['createPine', [1], SITES.pineA], ['createPine', [2], SITES.pineB], ['createPine', [3], SITES.pineC], ['createDeadTree', [], SITES.deadTree], ['createShrub', ['hawthorn', 1], SITES.thornA], ['createShrub', ['hawthorn', 2], SITES.thornB]] as const) {
+      const a = await make<Asset>(name === 'createOak' ? 'Growing the old oak' : 'Growing trees', trees, name, ...args); if (!a) continue; this.stand(a, site, 0.35, -0.03);
+      for (const [k, o] of Object.entries(a.anchors ?? {})) if (k.startsWith('perch')) perches.push(o.getWorldPosition(this.v).toArray() as V3);
+    }
+    const cover = await make<Asset & { colliders?: WorldCollider[] }>('Scattering clover and daisies', await get('../flora/cover/GroundCover.ts'), 'createGroundCover', { density: this.q.cover, cutNode: (d: N) => TSL.smoothstep(0.35, 0.65, this.cut.sample(d).x) });
+    if (cover) { this.scene.add(cover.object); this.free.push(cover); this.colliders.push(...((cover.colliders ?? []) as unknown as WorldCollider[])); }
+
+    const at = (e: number, az: number, h = 0): V3 => { const d = siteDir(e, az), r = R + terrainHeight(...d) + h; return [d[0] * r, d[1] * r, d[2] * r]; };
+    if (house?.anchors?.chimneyTop) perches.push(house.anchors.chimneyTop.getWorldPosition(this.v).toArray() as V3);
+    for (const [name, args] of [['createButterflies', [14, [at(41, 11), at(36, -28), at(55, 30), at(24, 40), at(18, -55)]]], ['createBees', [[at(41, 13), at(47, 62), at(32, -34)]]], ['createBirds', [perches]], ['createPollen', []], ['createFireflies', []]] as const) {
+      const a = await make<Asset>('Waking the bees', life, name, ...args); if (a) { this.scene.add(a.object); this.free.push(a); }
+    }
+    if (missing.length) console.info('world: not available yet:', [...new Set(missing)].join(', ')); progress('', 1);
+  }
+
+  /** Set an asset on the terrain. `foot` = footprint radius: it settles to the mean height below it so nothing hovers. */
+  private stand(a: Asset, s: Site, foot = 0, sink = -0.01) {
+    const f = siteFrame(s.dir, s.heading); let h = terrainHeight(...s.dir);
+    if (foot > 0) { let sum = h, low = h; for (let i = 0; i < 8; i++) { const c = Math.cos(i * 0.785) * foot / R, k = Math.sin(i * 0.785) * foot / R, t = terrainHeight(s.dir[0] + f.right[0] * c + f.back[0] * k, s.dir[1] + f.right[1] * c + f.back[1] * k, s.dir[2] + f.right[2] * c + f.back[2] * k); sum += t; low = Math.min(low, t); } h = (sum / 9 + low) / 2; }
+    placeOnPlanet(a.object, f, R + h + sink); this.add(a);
+  }
+  /** Parent to an anchor. `ground` keeps the anchor's position but drops the object onto the real terrain. */
+  private attach(a: Asset, anchor: THREE.Object3D, ground: boolean) {
+    anchor.updateWorldMatrix(true, false); anchor.matrixWorld.decompose(a.object.position, a.object.quaternion, a.object.scale);
+    if (ground) { const p = a.object.position, l = p.length(); p.setLength(Math.min(l + 0.2, R + terrainHeight(p.x / l, p.y / l, p.z / l))); } this.add(a);
+  }
+  private add(a: Asset) {
+    const o = a.object; this.scene.add(o); o.updateMatrixWorld(true);
+    for (const c of (a.colliders ?? []).filter((x) => 'x' in x)) { const w = (x: number, z: number): V3 => o.localToWorld(this.v.set(x, 0, z)).normalize().toArray() as V3; this.colliders.push({ a: w(c.x, c.z), b: w(c.x2 ?? c.x, c.z2 ?? c.z), r: c.r }); }
+    const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere()), meshes: THREE.Object3D[] = []; o.traverse((m) => { if ((m as THREE.Mesh).isMesh) meshes.push(m); });
+    this.placed.push({ asset: a, meshes, c: s.center, r: Math.min(s.radius, 12), hidden: false });
+  }
+
+  /** Before the camera moves: the vehicle and its driver. */
+  preCamera(sim: number, _dt: number) {
+    const m = this.mower, s = this.p.state; if (!m) return; m.object.position.copy(this.p.pos); m.object.quaternion.copy(this.p.quat); m.apply(s, sim); this.arms?.pose(s, sim, U.time.value); this.driver?.pose(s, sim, U.time.value);
+  }
+  update(sim: number, dt: number, camera: THREE.PerspectiveCamera, elev: number, cutting: number, first: boolean) {
+    const f = this.info, cp = camera.position; f.time = U.time.value; f.dt = dt; f.camera = camera; f.sunElevation = elev; f.night = U.night.value; f.gust = gustAt(cp, f.time);
+    if (this.driver) { this.driver.setView?.(first); this.driver.object.visible = true; } if (this.arms) this.arms.object.visible = first || !!this.driver;
+    this.clippings.update(this.p, cutting, sim, f.time);
+    const cl = cp.length(), low = R - 0.45, hc = Math.acos(Math.min(1, low / cl));
+    for (const o of this.placed) {
+      const ol = o.c.length(), ang = Math.acos(THREE.MathUtils.clamp(cp.dot(o.c) / (cl * ol), -1, 1)), hidden = ang - o.r / R > hc + Math.acos(Math.min(1, low / (ol + o.r)));
+      // layer 1 is seen by the shadow cameras only: a tree beyond the horizon still throws its evening shadow
+      if (hidden !== o.hidden) { o.hidden = hidden; for (const m of o.meshes) m.layers.set(hidden ? 1 : 0); }
+      if (!hidden) o.asset.update?.(f);
+    }
+    for (const a of this.free) a.update?.(f);
+    this.lights(dt, cp, f.night);
+  }
+  private lights(dt: number, cp: THREE.Vector3, night: number) {
+    const p = this.p, on = p.state.headlights && p.engineOn ? 1 : 0; this.beamK += (on - this.beamK) * (1 - Math.exp(-dt * 11)); U.headlight.value = this.beamK;
+    this.beam.intensity = 3.4 * this.beamK; this.beam.position.copy(p.pos).addScaledVector(p.up, 0.62).addScaledVector(p.fwd, 1.02); this.beam.target.position.copy(p.pos).addScaledVector(p.fwd, 5.2).addScaledVector(p.up, -0.75); this.beam.target.updateMatrixWorld(); this.beam.updateMatrixWorld();
+    let best = 1e9; for (const l of this.lamps) { const d = l.distanceTo(cp); if (d < best) { best = d; this.lamp.position.copy(l); } }
+    const flick = 0.94 + 0.06 * Math.sin(U.time.value * 7.3) * Math.sin(U.time.value * 11.9 + 1); this.lamp.intensity = night * 0.75 * flick * THREE.MathUtils.smoothstep(16 - best, 0, 5); this.lamp.updateMatrixWorld();
+  }
+  /** The eye closes a little when lamps are in play. */
+  exposureBias(_c: THREE.PerspectiveCamera) { return 1 - 0.28 * this.beamK * U.night.value; }
+}

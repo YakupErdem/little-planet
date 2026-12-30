@@ -1,0 +1,18 @@
+# Visual checklist
+
+Frames: `shots/progress/`. Judged by eye from rendered frames; no measured comparison with reference photographs.
+
+| View | Result | Left to improve |
+|---|---|---|
+| Ground level, 0.35 m | good | faint weave in dead grass, serrated blade edges |
+| Driver's eye, day and dusk | good | |
+| Third person, day | good | |
+| Third person, dusk side | fixed: slope and trees were pure black | |
+| Night | good | |
+| Clippings while mowing | fixed: now visible in flight | nearest pieces look a little flat |
+| Oak, tyre swing | good | |
+| Washing line | acceptable | sheet hangs stiffly, folds are hard-edged |
+| Garden, woodpile | good | |
+| Menu | good | |
+
+Scores (1 to 5): palette 4, unity of style 4, depth of light 4, silhouette 4, interface 4, feedback 3 (sound not judged by ear).

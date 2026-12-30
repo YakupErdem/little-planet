@@ -1,0 +1,157 @@
+/** Owns the renderer, the world and the frame loop. */
+import * as THREE from 'three/webgpu';
+import { loadBaked } from './core/baked.ts';
+import { PLANET_RADIUS as R } from './core/constants.ts';
+import { Input } from './core/Input.ts';
+import { breathe } from './core/breathe.ts';
+import { CompileQueue, isWebKit } from './core/compileQueue.ts';
+import { PRESETS, type PresetName, type Quality } from './core/quality.ts';
+import { siteDir, type V3 } from './core/sphere.ts';
+import { U } from './core/uniforms.ts';
+import { GrassSystem } from './grass/GrassSystem.ts';
+import { createSkyEnvironment } from './materials/environment.ts';
+import { CameraRig } from './player/CameraRig.ts';
+import { Pipeline } from './post/Pipeline.ts';
+import { Clouds } from './sky/Clouds.ts';
+import { KeyLight } from './sky/KeyLight.ts';
+import { createSkyDome } from './sky/SkyDome.ts';
+import { exposureFor, sunElevationAt } from './sky/exposure.ts';
+import { MowerPhysics, setGrassLoad, type DriveInput } from './vehicle/MowerPhysics.ts';
+import { CutMask } from './world/CutMask.ts';
+import { SITES } from './world/layout.ts';
+import { createTerrain } from './world/Terrain.ts';
+import { World } from './world/World.ts';
+import { Soundscape, type AudioFrame } from './audio/index.ts';
+import { ecologyAt } from './core/baked.ts';
+import { gustAt } from './core/wind.ts';
+import { PerfMonitor } from './core/PerfMonitor.ts';
+
+export type Progress = (label: string, k: number) => void;
+
+export class App {
+  readonly renderer: THREE.WebGPURenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.05, 260);
+  readonly physics = new MowerPhysics(); readonly input: Input; readonly rig: CameraRig; readonly perf = new PerfMonitor();
+  quality: Quality; world!: World; cut!: CutMask; grass!: GrassSystem;
+  audio: Soundscape | null = null; private af!: AudioFrame; private aDir = new THREE.Vector3();
+  private key!: KeyLight; private clouds!: Clouds; private pipe!: Pipeline; private sky!: THREE.Mesh;
+  private snap = 0; private last = 0; private exposure = -1; private drive: DriveInput = { throttle: 0, steer: 0, brake: false, boost: false }; private focus = new THREE.Vector3(); private vp = new THREE.Matrix4();
+  /** Menu state: the world runs, the player does not. */
+  attract = true; paused = false; dynamicResolution = true; onFrame: (dt: number) => void = () => {};
+  /** Scripted input for automated tests; null = real keyboard. */
+  script: Partial<DriveInput> | null = null; private fixedDt = 0;
+
+  constructor(canvasParent: HTMLElement, preset: PresetName) {
+    const q = new URLSearchParams(location.search);
+    this.quality = { ...PRESETS[preset] };
+    this.renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: q.has('webgl'), powerPreference: 'high-performance' });
+    canvasParent.append(this.renderer.domElement); this.input = new Input(this.renderer.domElement); this.rig = new CameraRig(this.camera);
+  }
+  /** Internal resolution relative to the output. */
+  get scale() { return this.pipe?.getScale() ?? 1; }
+  get backend() { return (this.renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2'; }
+
+  async init(progress: Progress) {
+    progress('Reading the land', 0.05); await Promise.all([loadBaked(), this.renderer.init()]);
+    const r = this.renderer; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false; this.resize(); addEventListener('resize', () => this.resize());
+    (this.scene as THREE.Scene & { environmentNode: unknown }).environmentNode = createSkyEnvironment();
+    const q = this.quality;
+    this.key = new KeyLight(this.scene, { near: q.shadowNear, far: q.shadowFar, taps: q.shadowTaps, farEvery: q.shadowFarEvery, webgl: this.backend === 'WebGL2' });
+    this.cut = new CutMask(r); this.clouds = new Clouds(q.cloudScale, q.cloudSteps); this.sky = createSkyDome(this.clouds); this.scene.add(this.sky);
+    progress('Shaping hills', 0.12); await breathe(); this.scene.add(createTerrain(this.cut));
+    progress('Sowing grass', 0.2); await breathe(); this.grass = new GrassSystem(this.cut, q); this.scene.add(this.grass.group);
+    this.world = new World(this.scene, this.cut, q, this.physics); await this.world.build((l, k) => progress(l, 0.25 + k * 0.5));
+    const trees = [SITES.apple, SITES.birchA, SITES.birchB, SITES.birchC, SITES.pineA, SITES.pineB, SITES.pineC, SITES.deadTree].map((x) => x.dir), p = this.physics;
+    this.audio = new Soundscape({ oak: SITES.oak.dir, house: SITES.house.dir, trees, clothesline: SITES.clothesline.dir }); p.onBump = (k) => this.audio?.bump(k);
+    this.af = { state: p.state, dt: 0, time: 0, listenerPos: this.camera.position, listenerForward: this.aDir, listenerUp: U.camUp.value, mowerPos: p.pos, mowerFwd: p.fwd, mowerUp: p.up, sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true };
+    this.physics.colliders = this.world.colliders; this.physics.place(SITES.start.dir, SITES.start.heading);
+    this.rig.set({ mode: 'orbit', shot: 0 }); this.tick(1 / 60, true);
+    progress('Waiting for the light', 0.8); await breathe();
+    const device = (r.backend as unknown as { device?: GPUDevice }).device, queue = new CompileQueue(device, Number(new URLSearchParams(location.search).get('lanes') ?? (isWebKit() ? 1 : 0)));
+    queue.onProgress = (n, of) => progress(`Waiting for the light, ${n} of ${of}`, 0.8 + 0.13 * (n / of));
+    // One lit stand-in creates the shadow maps, which the haze pass samples. Compiling the scene itself here would be wasted: outside its pass every shader comes out different.
+    const seed = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshStandardNodeMaterial()); seed.receiveShadow = true; seed.frustumCulled = false;
+    const away = this.scene.children.filter((o) => o.visible && !(o as THREE.Light).isLight && !o.getObjectByProperty('isLight', true)); for (const o of away) o.visible = false;
+    this.scene.add(seed); await queue.watch(r.compileAsync(this.scene, this.camera), 45000); this.scene.remove(seed); for (const o of away) o.visible = true;
+    this.pipe = new Pipeline(r, this.scene, this.camera, this.key, q);
+    const undo = this.showAll(); await queue.watch(this.pipe.compile(r), 45000);
+    progress('Waiting for the light', 0.93); await breathe();
+    // Drivers finish compiling when a pipeline is first used, so the veil only lifts once the GPU has really drawn all of it
+    const settled = () => atMost(20000, device?.queue.onSubmittedWorkDone() ?? breathe());
+    nodeFrame(r).update(); r.info.reset(); this.pipe.render(this.camera); undo(); await settled(); for (let i = 0; i < 8; i++) { nodeFrame(r).update(); this.frame(1 / 60); await (i % 3 === 2 ? settled() : breathe()); }
+    progress('', 1); this.last = performance.now(); r.setAnimationLoop(() => this.loop());
+  }
+
+  /** Makes everything draw, hidden or not, so that no shader has to compile in the middle of a drive. Returns the way back. */
+  private showAll() {
+    const undo: (() => void)[] = [];
+    this.scene.traverse((o) => {
+      const { visible, frustumCulled } = o, mask = o.layers.mask, g = (o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry | undefined, n = g?.instanceCount;
+      if (g && !g.attributes?.position) return;
+      undo.push(() => { o.visible = visible; o.frustumCulled = frustumCulled; o.layers.mask = mask; if (g && n === 0) g.instanceCount = 0; });
+      if ((o as THREE.Light).isLight) return; // the set of lights is part of every shader: leave it as it is in play
+      o.visible = true; o.frustumCulled = false; if (mask === 2) o.layers.set(0); if (g && n === 0) g.instanceCount = 1;
+    });
+    return () => { for (const f of undo) f(); };
+  }
+
+  /** Output size is capped by the preset; TAAU fills the gap to the internal resolution. */
+  resize() {
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, this.quality.maxOutputHeight / h);
+    this.renderer.setPixelRatio(Math.max(0.5, dpr)); this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+
+  private loop() {
+    const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    if (this.fixedDt < 0) return;
+    this.perf.begin(this.renderer); this.frame(dt); this.perf.end(this.renderer, dt);
+    if (this.dynamicResolution && !this.rig.photo) { const s = this.perf.suggestScale(this.pipe.getScale(), this.quality); if (s) this.pipe.setScale(s); }
+  }
+  /** One simulation + render step. */
+  frame(dt: number) { this.tick(dt, false); this.renderer.info.reset(); this.clouds.update(this.renderer, this.camera, this.renderer.domElement.width, this.renderer.domElement.height, this.rig.cut); this.pipe.render(this.camera); this.input.endFrame(); }
+
+  private tick(dt: number, warm: boolean) {
+    const p = this.physics, i = this.input, s = p.state, photo = this.rig.photo, d = this.drive, sim = photo || this.paused ? 0 : dt;
+    U.dt.value = photo ? dt * 0.12 : dt; U.time.value += U.dt.value; U.frame.value = (U.frame.value + 1) % 4096;
+    const live = !this.attract && !photo && i.enabled;
+    d.throttle = live ? i.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) : 0; d.steer = live ? i.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) : 0; d.brake = live ? i.key('Space') : this.attract; d.boost = live && i.key('ShiftLeft', 'ShiftRight');
+    if (this.script && !photo) Object.assign(d, this.script);
+    if (sim > 0) p.update(sim, d);
+    this.cut.update(this.renderer, p.stamps, p.fwd, s.bladesOn && p.engineOn && s.bladeSpeed > 0.45 ? 1 : 0, sim);
+    const cutting = this.cut.fresh; setGrassLoad(cutting);
+    this.world.preCamera(sim, dt);
+    this.rig.update(dt, p, i, null);
+    const c = this.camera; c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert();
+    U.camPos.value.copy(c.position); U.camUp.value.copy(c.position).normalize(); U.camDip.value = Math.acos(Math.min(1, (R - 0.1) / c.position.length()));
+    this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); U.prevViewProj.value.copy(warm || this.rig.cut ? this.vp : U.viewProj.value); U.viewProj.value.copy(this.vp);
+    U.mowerPos.value.copy(p.pos); U.mowerFwd.value.copy(p.fwd); U.mowerRight.value.copy(p.right); U.mowerVel.value.copy(p.vel); U.bladeSpin.value = s.bladeSpeed;
+    const e = sunElevationAt(c.position) * (180 / Math.PI); U.night.value = THREE.MathUtils.smoothstep(-e, 4, 24);
+    this.focus.copy(p.pos); if (c.position.distanceTo(p.pos) > 6) this.focus.copy(c.position).setLength(R); this.key.update(this.focus);
+    this.sky.position.copy(c.position); this.sky.updateMatrixWorld(); this.grass.update(c);
+    this.world.update(sim, dt, c, e, cutting, this.rig.mode === 'first' && !photo);
+    // exposure: eye-like adaptation, faster to brightness than to darkness
+    const base = exposureFor(c.position) * this.world.exposureBias(c); if (this.rig.cut) { this.snap = 0.5; this.pipe?.resetMeter(); } this.snap -= dt;
+    // the place sets the exposure, the light meter bends it: up in deep shade, down against the sun
+    const m = this.pipe?.metered ?? 0, bend = m > 0 ? THREE.MathUtils.clamp((0.13 / (m * base)) ** 0.42, 0.72, 2.1) : 1, bright = this.pipe?.meteredMean ?? 0, guard = bright > 0 ? THREE.MathUtils.clamp((0.62 / (bright * base * bend)) ** 0.85, 0.06, 1) : 1, target = Math.log(base * bend * guard); if (this.exposure < -90 || warm || this.rig.cut) this.exposure = target; else this.exposure += (target - this.exposure) * (1 - Math.exp(-dt * (this.snap > 0 ? 14 : target < this.exposure ? 2.4 : 0.9)));
+    if (this.pipe) { const nd = 1 - 0.42 * THREE.MathUtils.smoothstep(38 - e, 0, 38); this.pipe.skyND.value = nd; this.pipe.exposure.value = Math.exp(this.exposure) * (1 + (1 / nd - 1) * 0.75); this.pipe.blurAmount.value = photo ? 0 : Math.min(1.4, 1 / 60 / Math.max(dt, 1e-3)) ; this.pipe.shutter.value = 0.5; }
+    if (this.audio && !warm) {
+      const f = this.af, m = p.pos, l = m.length(); f.dt = dt; f.time = U.time.value; this.camera.getWorldDirection(this.aDir); f.sunElevation = e; f.gust = gustAt(c.position, f.time); f.cutting = s.bladeSpeed > 0.45 ? cutting : 0;
+      f.surface.gravel = s.onGravel; f.surface.soil = ecologyAt(m.x / l, m.y / l, m.z / l, 0); f.firstPerson = this.rig.mode === 'first' && !photo; this.audio.update(f);
+    }
+    if (!warm) this.onFrame(dt);
+  }
+
+  /** Test hooks used by tools/play.mjs. */
+  readonly debug = {
+    freeze: (on: boolean) => { this.fixedDt = on ? -1 : 0; this.last = performance.now(); },
+    step: async (n: number, dt = 1 / 60) => { for (let i = 0; i < n; i++) { nodeFrame(this.renderer).update(); this.frame(dt); if (i % 4 === 3) await breathe(); } },
+    teleport: (elev: number, az: number, heading: number) => { this.physics.place(siteDir(elev, az), heading); this.rig.set({}); },
+    pose: () => ({ pos: this.physics.pos.toArray(), speed: this.physics.state.speed, elev: sunElevationAt(this.physics.pos) * 57.2958, contact: [...this.physics.state.contact], up: this.physics.up.dot(this.physics.pos.clone().normalize()), rpm: this.physics.state.rpm, mown: this.cut.mownArea, metered: (this.pipe?.metered ?? 0) * Math.exp(this.exposure), bright: (this.pipe?.meteredMean ?? 0) * Math.exp(this.exposure) }),
+    freeCam: (elev: number, az: number, heading: number, height: number, pitch: number, fov: number) => { this.rig.photo = false; this.rig.togglePhoto(); this.rig.placePhoto(siteDir(elev, az) as V3, heading, height, pitch, fov); },
+  };
+}
+/** Per-frame nodes (passes, temporal filters) only advance on animation ticks; manual stepping must do it explicitly. */
+const nodeFrame = (r: THREE.WebGPURenderer) => (r as unknown as { _nodes: { nodeFrame: { update(): void } } })._nodes.nodeFrame;
+/** Some browsers never settle a GPU promise. Loading must go on without it: the work is then done at first use. */
+const atMost = (ms: number, p: Promise<unknown>) => Promise.race([p.catch(() => {}), new Promise<void>((r) => setTimeout(r, ms))]);
+// three yields between shaders with scheduler.yield(), or with requestAnimationFrame where that is missing (Safari). The latter stops in a covered window.
+const sch = ((globalThis as unknown as { scheduler?: { yield?: () => Promise<void> } }).scheduler ??= {}); sch.yield ??= breathe;

@@ -1,0 +1,45 @@
+/** Page entry: wires the app, the interface, the controls and the sound together. */
+import { App } from './App.ts';
+import { PRESETS, type PresetName } from './core/quality.ts';
+import type { Action } from './core/Input.ts';
+import { Interface } from './ui/Interface.ts';
+
+const q = new URLSearchParams(location.search), store = { get: (k: string) => { try { return localStorage.getItem(`little-planet:${k}`); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(`little-planet:${k}`, v); } catch { /* private window */ } } };
+const pick = q.get('q') ?? store.get('quality') ?? ('gpu' in navigator ? 'high' : 'medium'), preset = (pick in PRESETS ? pick : 'high') as PresetName;
+let sound = store.get('sound') !== 'off', playing = false;
+const ui = new Interface(preset, sound), app = new App(document.getElementById('stage')!, preset);
+Object.assign(window, { __app: app, __ui: ui });
+
+const CAMERA = { first: 'In the seat', third: 'Following behind', orbit: 'Watching from the meadow' } as const;
+function resume() {
+  const again = playing; playing = true; ui.closeMenu(); app.attract = false; app.input.enabled = true;
+  if (!again) app.rig.set({ mode: 'first', yaw: 0, pitch: -13 });
+  void app.audio?.start().then(() => app.audio?.setMuted(!sound)); app.audio?.ignition(true); app.renderer.domElement.focus();
+  void Promise.resolve(app.renderer.domElement.requestPointerLock?.()).catch(() => {});
+  if (!again) ui.say('W to roll forward, mouse to look around', 'E lowers the blades', 'Follow the ruts and the light will change');
+}
+function pause() { if (!playing || app.attract) return; app.attract = true; app.input.enabled = false; if (document.pointerLockElement) document.exitPointerLock(); ui.openMenu(true); }
+const act: Record<Action, () => void> = {
+  camera: () => { if (app.rig.photo) return; app.rig.cycle(); ui.say(CAMERA[app.rig.mode]); },
+  blades: () => { const s = app.physics.state; s.bladesOn = !s.bladesOn; ui.say(s.bladesOn ? 'Blades down' : 'Blades up'); },
+  lights: () => { const s = app.physics.state; s.headlights = !s.headlights; ui.say(s.headlights ? 'Headlights on' : 'Headlights off'); },
+  photo: () => { ui.say(app.rig.togglePhoto() ? 'Photo mode. WASD and Space to move, wheel to zoom, P to return' : CAMERA[app.rig.mode]); },
+  reset: () => { app.physics.recover(); ui.say('Back on its wheels'); },
+  hud: () => ui.toggleCaptions(), stats: () => ui.toggleStats(), menu: pause,
+};
+app.input.onAction = (a) => act[a]();
+// Escape releases the pointer without a key event, so losing the lock also means "pause"
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && document.hasFocus()) pause(); });
+ui.onStart = resume;
+ui.onSound = (on) => { sound = on; store.set('sound', on ? 'on' : 'off'); app.audio?.setMuted(!on); };
+ui.onQuality = (p) => { store.set('quality', p); const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.href; };
+
+let statT = 0;
+app.onFrame = (dt) => {
+  if (!ui.statsOn || (statT += dt) < 0.25) return; statT = 0; const p = app.perf, r = app.renderer.domElement, s = app.scale;
+  ui.setStats([`${p.fps.toFixed(0).padStart(4)} fps   ${p.frameMs.toFixed(1)} ms`, `cpu  ${p.cpu.toFixed(1)} ms   gpu ${p.gpu ? `${p.gpu.toFixed(1)} ms` : 'add ?perf'}`, `${r.width}x${r.height} from ${Math.round(r.width * s)}x${Math.round(r.height * s)}`,
+    `${p.draws} draws   ${(p.tris / 1e6).toFixed(2)} M triangles`, `${(app.grass.visibleBlades / 1e3).toFixed(0)}k blades of ${(app.grass.totalBlades / 1e6).toFixed(1)} M`, `${app.quality.name}   ${app.backend}`].join('\n'));
+};
+app.renderer.onDeviceLost = (i) => { console.error('graphics device lost:', i.message); app.renderer.setAnimationLoop(null); ui.fatal('The browser dropped its connection to the graphics card. Reload the page to carry on.'); };
+try { await app.init((l, k) => ui.progress(l, k)); ui.ready(); Object.assign(window, { __ready: true }); }
+catch (e) { console.error(e); ui.fatal('This browser could not start the renderer. Little Planet needs WebGPU or WebGL 2; a current Chrome, Edge or Safari will do.'); }
