@@ -148,7 +148,7 @@ export class Pipeline {
       c.assign(mix(c, this.bloomPass.rgb.div(0.055 * 3.2), 0.05));
       // the lens answers a naked sun with a faint veil and two ghosts
       If(this.flareK.greaterThan(0.002), () => {
-        const asp = img.size(0).x.div(img.size(0).y), sp = this.sunUv, o = p.sub(sp).mul(vec2(asp, 1)), ax = p.sub(0.5).mul(vec2(asp, 1)), sx = sp.sub(0.5).mul(vec2(asp, 1)); let open: N = float(0);
+        const asp = float(img.size(0).x).div(float(img.size(0).y)), sp = this.sunUv, o = p.sub(sp).mul(vec2(asp, 1)), ax = p.sub(0.5).mul(vec2(asp, 1)), sx = sp.sub(0.5).mul(vec2(asp, 1)); let open: N = float(0);
         for (const [x, y] of [[0, 0], [0.006, 0.003], [-0.005, 0.005], [0.003, -0.007], [-0.006, -0.004]] as const) open = open.add(depth.sample(sp.add(vec2(x, y))).r.greaterThanEqual(0.99999).select(0.2, 0));
         const g = (k: number, r: number, w: number) => { const d = length(ax.add(sx.mul(k))).toVar(); return smoothstep(r, r * (1 - w), d).mul(smoothstep(r * (1 - w * 3), r, d).mul(0.75).add(0.25)); };
         const tint = sunColorAt(U.camPos).div(U.sunE), veil = exp(length(o).mul(-5.5)).mul(0.05), streak = exp(o.y.abs().mul(-190)).mul(exp(o.x.abs().mul(-3.2))).mul(0.045);
