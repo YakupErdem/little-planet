@@ -19,6 +19,11 @@ export function createSkyDome(clouds: Clouds): THREE.Mesh {
       const blue = smoothstep(-0.02, -0.2, e).toVar(), violet = mix( vec3(0.6, 0.62, 1.5), vec3(0.42, 0.7, 1.75), blue), rose = mix(vec3(1.42, 0.7, 0.98), vec3(0.98, 0.72, 1.35), blue), hi = smoothstep(0.05, 0.6, h), mid = exp(h.sub(0.3).mul(3.6).pow(2).negate());
       sky.assign(mix(sky, vec3(lum).mul(violet), hi.mul(0.9).mul(low))); sky.assign(mix(sky, vec3(lum).mul(rose).mul(1.12), mid.mul(low).mul(mix(0.62, 0.36, toSun))));
     });
+    // blue hour: the whole dome turns blue, the last warmth is a low band where the sun went down
+    If(W.afterglow.greaterThan(0.01).and(e.lessThan(-0.06)), () => {
+      const k = smoothstep(-0.06, -0.2, e).mul(W.afterglow).mul(W.overcast.mul(-0.85).add(1)), lum = dot(sky, vec3(0.2126, 0.7152, 0.0722)), hh = dot(d, U.camUp).add(sin(U.camDip)).max(0), toSun = dot(d, U.sunDir).mul(0.5).add(0.5);
+      const side = smoothstep(0.5, 0.95, toSun), pale = exp(hh.mul(-3.4)).mul(side), warm = exp(hh.mul(hh).mul(-34)).mul(side), tone = mix(mix(vec3(0.38, 0.7, 1.85), vec3(0.62, 0.93, 1.32), pale), vec3(1.5, 0.87, 0.55), warm); sky.assign(mix(sky, vec3(lum).mul(tone).mul(mix(1, 0.42, smoothstep(0.62, 0.98, toSun))), k.mul(0.95))); sky.addAssign(vec3(0.13, 0.25, 0.6).mul(exp(hh.mul(-1.1)).mul(0.7).add(0.3)).mul(side.mul(0.6).add(0.4)).mul(W.dusk.mul(0.05)));
+    });
     // stars: hashed cells on a sphere of directions, magnitude distribution skewed to faint
     const star = (scale: number, thr: number) => { const q = d.mul(scale), c = floor(q), r = hash31(c), f = fract(q).sub(r.mul(0.6).add(0.2)), g = exp(dot(f, f).mul(-scale * 4.2)); const mag = smoothstep(thr, 1, r.z).pow(3); return mix(vec3(1, 0.82, 0.66), vec3(0.72, 0.84, 1), r.x).mul(g.mul(mag)).mul(sin(U.time.mul(r.y.mul(5).add(2)).add(r.x.mul(40))).mul(0.18).add(0.9)); };
     const horizonK = smoothstep(-0.28, 0.35, dot(d, U.camUp)), ax = normalize(vec3(0.5, 0.42, -0.76)), band = exp(dot(d, ax).pow(2).mul(-26)), mw = noise3(d.mul(0.9)).r.mul(noise3(d.mul(2.3)).a.mul(0.8).add(0.5));

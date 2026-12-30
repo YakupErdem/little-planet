@@ -78,7 +78,8 @@ export const ambientAt = /*@__PURE__*/ Fn(([pos, n]: N) => {
   // under a closed deck the light comes evenly from above, without the blue of the open sky
   const l = dot(raw, vec3(0.2126, 0.7152, 0.0722)), grey = mix(vec3(l).mul(vec3(0.93, 1, 1.07)), raw, 0.22).mul(dot(n, up).mul(0.42).add(0.72));
   const flash = vec3(0.72, 0.82, 1).mul(W.flash.mul(dot(n, W.flashDir).mul(0.45).add(0.75).max(0.2)));
-  return mix(day, grey, W.overcast).add(night.mul(W.overcast.mul(-0.6).add(1))).mul(W.ambient).add(flash);
+  const dusk = vec3(0.36, 0.56, 1.15).mul(dot(n, up).mul(0.42).add(0.58)).mul(W.dusk.mul(0.042));
+  return mix(day, grey, W.overcast).add(night.mul(W.overcast.mul(-0.6).add(1))).add(dusk).mul(W.ambient).add(flash);
 });
 
 /** Sky radiance (no sun disc, no clouds) in direction `d` for an observer whose local up is `up`. */

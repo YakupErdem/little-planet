@@ -23,7 +23,7 @@ export const PRESET_NAMES: Record<Preset, string> = { sunny: 'Sunny', partly: 'P
 export const PRESETS = Object.keys(WEATHER) as Preset[];
 export type Solar = 'home' | 'noon' | 'golden' | 'sunset' | 'blue' | 'night' | 'sunrise';
 /** Height of the sun above the visible horizon, and its bearing from where one is looking (degrees). */
-const SOLAR: Record<Exclude<Solar, 'home'>, [number, number]> = { noon: [58, 40], golden: [9, -24], sunset: [1.4, -14], blue: [-15, -10], night: [-42, 150], sunrise: [3.4, 28] };
+const SOLAR: Record<Exclude<Solar, 'home'>, [number, number]> = { noon: [58, 40], golden: [9, -24], sunset: [1.4, -14], blue: [-10, -12], night: [-42, 150], sunrise: [3.4, 28] };
 export const SOLAR_NAMES: Record<Solar, string> = { home: 'The sun stands still again', noon: 'High sun', golden: 'Golden hour', sunset: 'Sunset', blue: 'Blue hour', night: 'Moonlight', sunrise: 'Early sunrise' };
 export const SOLARS = Object.keys(SOLAR_NAMES) as Solar[];
 
@@ -72,7 +72,7 @@ export class WeatherManager {
 
   /** Test aid: arrive at once, with the water that this weather would have left behind. */
   jump(p: Preset, wet?: number) { this.set(p, 0.05); this.t = 1; Object.assign(this.now, this.goal); const k = wet ?? (p === 'after' ? 0.95 : C(this.goal.rain * 1.6, 0, 1)); for (const n of ['grass', 'leaf', 'soil', 'wood', 'metal', 'cloth', 'puddle', 'drip'] as const) this.wet[n] = k; this.wet.air = k; this.soak = null; this.calm = this.goal.rain > 0.03 ? 0 : p === 'after' ? 0.45 : 1; }
-  jumpSun(s: Solar, pos: THREE.Vector3, look: THREE.Vector3) { this.setSolar(s, pos, look, 0.01); this.sunT = 1; this.sunNow.copy(this.sunTo); setSun(this.sunNow); }
+  jumpSun(s: Solar, pos: THREE.Vector3, look: THREE.Vector3) { this.setSolar(s, pos, look, 0.01); this.sunT = 1; this.sunNow.copy(this.sunTo); setSun(this.sunNow); W.afterglow.value = s === 'home' ? 0 : 1; }
 
   update(dt: number, pos: THREE.Vector3) {
     const n = this.now, wet = this.wet; this.clock += dt;
@@ -85,6 +85,8 @@ export class WeatherManager {
     }
     const up = this.x.copy(pos).normalize(), sunUp = S(this.sunNow.dot(up), -0.28, 0.3);
     W.afterglow.value += ((this.solar === 'home' ? 0 : 1) - W.afterglow.value) * Math.min(1, dt * 0.5);
+    // light that lingers in the high air after sunset, for a chosen dusk only
+    const seen = toSeen(Math.asin(C(this.sunNow.dot(up), -1, 1)) * DEG); W.dusk.value = W.afterglow.value * S(-seen, 1, 9) * (1 - S(-seen, 16, 34)) * (1 - 0.6 * n.clouds * n.clouds);
     // ---- light and air ----
     const overcast = S(n.clouds, 0.5, 0.93), storm = n.storm * overcast, open = L(1, 0.07, overcast) * (1 - 0.86 * storm);
     W.cover.value = n.clouds < 0.25 ? (n.clouds - 0.25) * 0.8 : (n.clouds - 0.25) * 0.62; W.overcast.value = overcast; W.storm.value = storm;

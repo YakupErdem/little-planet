@@ -57,7 +57,7 @@ export const W = {
   puddle: u(0), drip: u(0), /** fresh mud on the machine and on the boots */ tyreMud: u(0), bootMud: u(0),
   /** Direction toward the last lightning flash and its present brightness. */
   flashDir: u(new THREE.Vector3(0, 1, 0)), flash: u(0),
-  rainbow: u(0), flare: u(0), /** richer dusk colours when the player has moved the sun, 0..1 */ afterglow: u(0),
+  rainbow: u(0), flare: u(0), /** richer dusk colours when the player has moved the sun, 0..1 */ afterglow: u(0), /** strength of the blue hour, 0..1 */ dusk: u(0),
   /** Rotation axis of the wind around the planet, and the integral of that axis over time, which carries the gusts. */
   windAxis: u(new THREE.Vector3(0.35, 0.2, 1).normalize()), windDrift: u(new THREE.Vector3()),
   /** Shelter: planet to house matrix. */
