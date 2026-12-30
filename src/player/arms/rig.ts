@@ -24,8 +24,8 @@ const rimInv = new THREE.Matrix4().makeBasis(rimE, rimT, rimN).transpose();
 
 /** A resting thumb lies beside the forefinger instead of opposing it. */
 const thumbRest = (() => { const t = v(norm(sub(thumb.j[3]!, thumb.j[0]!))), a = new THREE.Vector3().crossVectors(t, new THREE.Vector3(1, -0.1, 0.12).normalize()); return { axis: a.clone().normalize(), angle: Math.asin(Math.min(1, a.length())) }; })();
-interface Joint { bone: number; parent: number; o: THREE.Vector3; axis: THREE.Vector3; open: number; tight: number }
-const joints: Joint[] = [];
+export interface Joint { bone: number; parent: number; o: THREE.Vector3; axis: THREE.Vector3; open: number; tight: number }
+export const joints: Joint[] = [];
 {
   const n = v(thumb.nail);
   // thumb: opening lifts the pad off the rim
@@ -132,6 +132,7 @@ export class Arm {
       const j = joints[i]!, m = this.bones[j.bone]!, stagger = i < 3 ? open : clamp(open * 1.25 - ((((i - 3) / 3) | 0) * 0.08), 0, ht ? 1.6 : 1);
       mA.makeRotationAxis(j.axis, j.open * stagger + j.tight * tight * (1 - open) + ex[i]! + (i > 2 ? sway * open : 0));
       if (i === 0 && fr > 0) mA.premultiply(mB.makeRotationAxis(thumbRest.axis, thumbRest.angle * 0.62 * fr * (1 - clamp(open - 1, 0, 1))));
+      if (ht && ht.hold > 0) { q1.setFromRotationMatrix(mA); q2.fromArray(ht.grip, i * 4); mA.makeRotationFromQuaternion(q1.slerp(q2, ht.hold * fr)); }
       tmpA.copy(j.o).applyMatrix4(mA); mA.setPosition(j.o.x - tmpA.x, j.o.y - tmpA.y, j.o.z - tmpA.z);
       m.multiplyMatrices(this.bones[j.parent]!, mA);
     }

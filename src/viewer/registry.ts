@@ -34,5 +34,6 @@ export const registry: Record<string, () => Promise<Asset>> = {
   footpath: async () => (await import('../props/yard/footpath.ts')).createFootpathSample(),
   clothesline: async () => (await import('../props/yard/clothesline.ts')).createClothesline(),
   mower: async () => (await import('../vehicle/model/viewer.ts')).createMowerPreview(),
+  rifle: async () => (await import('../rifle/demo.ts')).createRifleDemo(),
   garden: async () => (await import('../props/yard/garden.ts')).createGarden(),
 };
