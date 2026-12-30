@@ -11,7 +11,7 @@ import { cross, norm, sub, type RV, type V } from '../player/arms/vec.ts';
 import { KNOB, OBJECTIVE, SCOPE_Y, touch, type F } from './shape.ts';
 
 const DEG = Math.PI / 180, V3 = (a: RV) => new THREE.Vector3(...a), clamp = THREE.MathUtils.clamp;
-interface Spec { /** solved for the right hand */ right?: boolean; /** hand axes in rifle space (mirrored for right hands): fingers, back of the hand */ x: RV; y: RV; /** point of the palm (hand space) and where it goes (rifle space) */ palm?: RV; at: RV; /** press the palm on? */ press?: boolean; /** per finger: limits of the three joints [deg], or fixed angles */ fingers?: (null | { fix?: RV; max?: RV; spread?: number; min?: RV })[]; /** pad of the thumb goes here, with this normal */ thumb?: RV; thumbFree?: number; field?: F; base?: string }
+interface Spec { /** solved for the right hand */ right?: boolean; /** hand axes in rifle space (mirrored for right hands): fingers, back of the hand */ x: RV; y: RV; /** point of the palm (hand space) and where it goes (rifle space) */ palm?: RV; at: RV; /** press the palm on? */ press?: boolean; /** per finger: limits of the three joints [deg], or fixed angles */ fingers?: (null | { fix?: RV; max?: RV; spread?: number; min?: RV; at?: RV; lie?: boolean })[]; shift?: RV; /** pad of the thumb goes here, with this normal */ thumb?: RV; thumbFree?: number; field?: F; base?: string }
 const relaxed: RV = [18, 28, 16];
 const palmBalls: [V, number][] = [[[68, -3, 20], 12.5], [[72, -3, 2], 12.5], [[68, -4, -14], 12], [[60, -5, -26], 11], [[38, -7, -20], 13], [[32, -9, 14], 14.5], [[46, -7, 0], 12]];
 /** Capsules of the thumb and fingers in bind space. */
@@ -23,7 +23,13 @@ const tmp = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(
 /** Least clearance of one phalanx, flesh giving a little. */
 const gap = (f: F, chain: number, k: number, M: THREE.Matrix4, from = 0.15) => { const c = chains[chain]![k]!; a.copy(c.a).applyMatrix4(M); b.copy(c.b).applyMatrix4(M); let d = 1e9; for (let i = 0; i <= 8; i++) { const t = from + (1 - from) * (i / 8); tmp.lerpVectors(a, b, t); d = Math.min(d, f(tmp.x, tmp.y, tmp.z) - (c.ra + (c.rb - c.ra) * t) * 0.93); } return d; };
 const spreadQ = (deg: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * DEG);
-function solveFinger(f: F, i: number, hand: THREE.Matrix4, o: { fix?: RV; max?: RV; spread?: number; min?: RV } | null) {
+function solveFinger(f: F, i: number, hand: THREE.Matrix4, o: { fix?: RV; max?: RV; spread?: number; min?: RV; at?: RV; lie?: boolean } | null) {
+  if (o?.at) { // the pad of this finger belongs on a given spot
+    const g = fingers[i]!, ax = V3(g.axis), base = g.flex.map((r) => r / DEG), want = V3(o.at), mk = (p: number[]) => [0, 1, 2].map((k) => { const q = new THREE.Quaternion().setFromAxisAngle(ax, (p[k + 1]! - base[k]!) * DEG); return k ? q : spreadQ(p[0]!).multiply(q); });
+    const cost = (p: number[]) => { const M = fk(i + 1, mk(p), hand); let c = 0; for (let k = 0; k < 3; k++) { const d = gap(f, i + 1, k, M[k]!, k === 0 ? 0.45 : 0.12); if (d < 0) c += d * d * 10; else c += Math.min(d, 14) ** 2 * (o.lie ? 0.05 : 0.004); } c += chains[i + 1]![2]!.b.clone().applyMatrix4(M[2]!).distanceToSquared(want) * 0.12; c += (p[0]! / 14) ** 2 + ((p[3]! - 0.55 * p[2]!) / 14) ** 2 + Math.max(0, -8 - p[1]!) ** 2 + Math.max(0, 2 - p[2]!) ** 2 + Math.max(0, -p[3]!) ** 2 + Math.max(0, Math.abs(p[0]!) - 24) ** 2 + Math.max(0, p[1]! - 85) ** 2 + Math.max(0, p[2]! - 105) ** 2 + Math.max(0, p[3]! - 66) ** 2; return c; };
+    let best = [0, 0, 0, 0], bc = 1e9; for (const s of [[0, 20, 30, 16], [10, 10, 10, 5], [-15, 30, 20, 10], [0, 50, 60, 30], [15, 40, 70, 30], [-15, 10, 60, 30]]) { let p = [...s], c = cost(p), h = 12; while (h > 0.15) { let hit = false; for (let j = 0; j < 4; j++) for (const d of [h, -h]) { const t = [...p]; t[j]! += d; const k = cost(t); if (k < c) { c = k; p = t; hit = true; } } if (!hit) h *= 0.55; } if (c < bc) { bc = c; best = p; } }
+    const M = fk(i + 1, mk(best), hand), tip = chains[i + 1]![2]!.b.clone().applyMatrix4(M[2]!); console.log('     finger', i, 'spread', best[0]!.toFixed(0), 'misses its spot by', tip.distanceTo(want).toFixed(1), 'mm, tip', tip.toArray().map((v) => v.toFixed(0)).join(' ')); return { q: mk(best), ang: best.slice(1) as unknown as V, gaps: [0, 1, 2].map((k) => gap(f, i + 1, k, M[k]!, k === 0 ? 0.45 : 0.12)) };
+  }
   const g = fingers[i]!, ax = V3(g.axis), base = g.flex.map((r) => r / DEG), sp = spreadQ(o?.spread ?? 0), lo = o?.min ?? [-6, 4, 3], hi = o?.max ?? [92, 108, 66], ang = [...(o?.fix ?? lo)] as V, quats = () => ang.map((d, k) => { const q = new THREE.Quaternion().setFromAxisAngle(ax, (d - base[k]!) * DEG); return k ? q : sp.clone().multiply(q); });
   if (!o?.fix) for (let k = 0; k < 3; k++) for (ang[k] = lo[k]!; ang[k]! < hi[k]!; ang[k]! += 0.5) { const M = fk(i + 1, quats(), hand); let d = 1e9; for (let s = k; s < 3; s++) d = Math.min(d, gap(f, i + 1, s, M[s]!, s === 0 ? 0.45 : 0.15) + (s > k ? 1.2 : 0)); if (d < 0) break; }
   const M = fk(i + 1, quats(), hand); return { q: quats(), ang, gaps: [0, 1, 2].map((k) => gap(f, i + 1, k, M[k]!, k === 0 ? 0.45 : 0.15)) };
@@ -41,9 +47,9 @@ const L = 0.93; void L;
 /** Fingers straight along the wood, clear of the trigger. */
 const specs: Record<string, Spec> = {
   // right hand on the pistol grip, forefinger laid along the wood above the guard
-  hold: { right: true, x: [0.5, -0.33, -0.8], y: [-0.86, 0.02, -0.5], palm: [60, -17, -3], at: [-13, -66, 76], press: true, fingers: [{ min: [-14, 4, 3], max: [30, 26, 16], spread: 13 }, null, null, null], thumb: [14, -14, 40] },
-  fire: { right: true, base: 'hold', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ min: [8, 20, 8], max: [44, 82, 50], spread: 7 }, null, null, null], thumb: [14, -14, 40] },
-  holdA: { right: true, base: 'hold', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ min: [-14, 4, 3], max: [30, 26, 16], spread: 13 }, null, null, null], thumb: [8, -8, 62] },
+  hold: { right: true, x: [0.5, -0.33, -0.8], y: [-0.86, 0.02, -0.5], palm: [60, -17, -3], at: [-13, -54, 70], press: true, fingers: [{ at: [-24, -40, -38], lie: true }, null, null, null], thumb: [14, -14, 40] },
+  fire: { right: true, base: 'hold', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ at: [1, -45, -14] }, null, null, null], thumb: [14, -14, 40] },
+  holdA: { right: true, base: 'hold', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ at: [-24, -40, -38], lie: true }, null, null, null], thumb: [8, -8, 62] },
   // left hand under the fore-end
   fore: { x: [0.76, 0.2, -0.62], y: [-0.36, -0.9, -0.12], palm: [60, -17, 0], at: [-4, -34, -236], press: true, thumb: [-23, -12, -262] },
   foreA: { base: 'fore', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], thumb: [-24, -16, -242] },
@@ -51,18 +57,18 @@ const specs: Record<string, Spec> = {
   // left hand round the magazine, from below
   mag: { x: [0.55, 0.66, -0.5], y: [0, -0.6, -0.8], palm: [62, -17, 2], at: [-3, -50, -80], press: true, thumb: [-16, -36, -84] },
   // finger tips on the engraved side, hand coming over from the left
-  trace: { x: [0.68, 0.32, 0.66], y: [-0.62, 0.72, 0.3], palm: [165, -14, 26], at: [-15.5, 1, -70], fingers: [{ min: [6, 10, 6], max: [60, 50, 34] }, { min: [16, 24, 12], max: [70, 80, 50] }, { min: [26, 40, 20], max: [76, 86, 56] }, { min: [30, 48, 24], max: [80, 90, 56] }], thumbFree: 2 },
-  // thumb pad on the front lens
-  wipe: { x: [0.62, 0.5, 0.6], y: [-0.5, 0.2, -0.84], palm: [80, -30, 34], at: [-10, SCOPE_Y - 6, OBJECTIVE.z - 6], thumb: [0, SCOPE_Y, OBJECTIVE.z - 8] },
-  wipeA: { base: 'wipe', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], thumb: [-9, SCOPE_Y + 5, OBJECTIVE.z - 7] },
-  wipeB: { base: 'wipe', x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], thumb: [9, SCOPE_Y - 5, OBJECTIVE.z - 7] },
+  trace: { x: [0.68, 0.32, 0.66], y: [-0.62, 0.72, 0.3], palm: [165, -14, 26], at: [-22, 0, -84], fingers: [{ at: [-16, 1, -62], lie: true }, { at: [-17, 0, -84] }, { at: [-19, -3, -104] }, { at: [-22, -8, -122] }], thumbFree: 2 },
+  // finger pads on the front lens
+  wipe: { x: [0.5, 0.72, 0.48], y: [-0.25, 0.45, -0.86], palm: [158, -20, 12], at: [2, SCOPE_Y + 2, OBJECTIVE.z - 14], fingers: [{ at: [-5, SCOPE_Y + 6, OBJECTIVE.z - 9] }, { at: [8, SCOPE_Y + 3, OBJECTIVE.z - 9] }, { min: [2, 14, 8] }, { min: [4, 18, 10] }], thumbFree: 2 },
+  wipeA: { base: 'wipe', shift: [-6, 7, 0], x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ at: [-10, SCOPE_Y + 12, OBJECTIVE.z - 9] }, { at: [2, SCOPE_Y + 9, OBJECTIVE.z - 9] }, { min: [2, 14, 8] }, { min: [4, 18, 10] }], thumbFree: 2 },
+  wipeB: { base: 'wipe', shift: [5, -9, 0], x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ at: [0, SCOPE_Y - 4, OBJECTIVE.z - 9] }, { at: [12, SCOPE_Y - 7, OBJECTIVE.z - 9] }, { min: [2, 14, 8] }, { min: [4, 18, 10] }], thumbFree: 2 },
   // knob of the bolt between thumb and forefinger
   knob: { right: true, x: [0.25, 0.5, -0.83], y: [-0.93, 0.3, -0.1], palm: [96, -34, 16], at: [-KNOB[0] - 2, KNOB[1] - 1, KNOB[2] + 2], fingers: [{ min: [20, 34, 16], max: [70, 96, 50] }, { min: [28, 44, 20], max: [80, 100, 56] }, { min: [38, 54, 28], max: [82, 100, 56] }, { min: [44, 58, 30], max: [84, 100, 56] }], thumb: [-KNOB[0] - 3, KNOB[1] + 9, KNOB[2] + 5] },
 };
 const out: Record<string, { p: number[]; q: number[]; f: number[] }> = {}, hands: Record<string, THREE.Matrix4> = {};
 for (const [name, s] of Object.entries(specs)) {
   const f: F = s.right ? (x, y, z) => touch(-x, y, z) : touch; let hand: THREE.Matrix4;
-  if (s.base) hand = hands[s.base]!; else {
+  if (s.base) { hand = hands[s.base]!.clone(); if (s.shift) hand.premultiply(new THREE.Matrix4().makeTranslation(s.shift[0], s.shift[1], s.shift[2])); } else {
     const x = V3(s.x).normalize(), y = V3(s.y).addScaledVector(x, -V3(s.y).dot(x)).normalize(), z = new THREE.Vector3().crossVectors(x, y), q0 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), palm = V3(s.palm!), at = V3(s.at);
     const build = (p: number[]) => { const q = q0.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(p[3]! * DEG, p[4]! * DEG, p[5]! * DEG))), t = at.clone().add(new THREE.Vector3(p[0], p[1], p[2])).sub(palm.clone().applyQuaternion(q)); return new THREE.Matrix4().compose(t, q, new THREE.Vector3(1, 1, 1)); };
     const cost = (p: number[]) => { const m = build(p); let c = 0; palmBalls.forEach(([b0, r]) => { tmp.set(...b0).applyMatrix4(m); const d = f(tmp.x, tmp.y, tmp.z) - r; c += d < -1.2 ? (d + 1.2) ** 2 * 6 : (d + 0.8) ** 2 * 0.22; }); return c + (p[0]! ** 2 + p[1]! ** 2 + p[2]! ** 2) * 0.05 + (p[3]! ** 2 + p[4]! ** 2 + p[5]! ** 2) * 0.06; };

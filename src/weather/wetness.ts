@@ -46,10 +46,10 @@ function water(kind: WetKind, amount: N): N {
       const film = kind === 'porous' || kind === 'cloth' ? smoothstep(edge.mul(0.85), edge.mul(0.85).add(0.32), k.mul(1.18)) : k;
       out.z.assign(film);
       if (beaded) If(px.lessThan(0.0042), () => {
-        const flat = abs(ng.y).greaterThan(0.62), sideX = abs(ng.x).greaterThan(abs(ng.z)), q = select(flat, P.xz, select(sideX, P.zy, P.xy)).toVar(), near = smoothstep(0.0042, 0.0012, px);
-        const a = beads(q, 0.0075, 1.3, k).toVar(), b = beads(q.add(0.31), 0.0165, 7.7, k.mul(0.75)).toVar(); a.assign(mix(a, b, b.z));
+        const flat = abs(ng.y).greaterThan(0.62), sideX = abs(ng.x).greaterThan(abs(ng.z)), q = select(flat, P.xz, select(sideX, P.zy, P.xy)).toVar(), skin = kind === 'skin', near = (skin ? smoothstep(2.1, 1.25, px.div(max(max(length(P.dFdx()), length(P.dFdy())), 1e-6))) : float(1)).mul(smoothstep(0.0042, 0.0012, px)); // stretched skin carries no beads
+        const a = beads(q, skin ? 0.0046 : 0.0075, 1.3, k).toVar(), b = beads(q.add(0.31), skin ? 0.0094 : 0.0165, 7.7, k.mul(0.75)).toVar(); a.assign(mix(a, b, b.z));
         If(flat.not(), () => { const r = runs(q, k).toVar(); a.assign(mix(a, r, clamp(r.z.mul(2), 0, 1))); });
-        out.xy.assign(a.xy.mul(near).mul(kind === 'skin' ? 0.5 : 0.85)); out.w.assign(a.z.mul(near));
+        out.xy.assign(a.xy.mul(near).mul(kind === 'skin' ? 0.34 : 0.85)); out.w.assign(a.z.mul(near));
       });
     });
     return out;

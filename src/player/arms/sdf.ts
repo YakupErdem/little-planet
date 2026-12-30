@@ -43,7 +43,7 @@ const angOf = (v: RV) => (Math.atan2(dot(v, dorsal), dot(v, radial)) * 180) / Ma
 export const latDeg = angOf(rest.hinge), upDeg = angOf(perp(sub(rest.shoulder, rest.elbow), axis));
 
 export interface HandField {
-  f: F; /** field without the rim cut and veins */ base: F; fingerD: F[]; thumbD: F; palm: F;
+  f: F; /** field without the rim cut and veins */ base: F; fingerD: F[]; fingerP: F[]; fingerQ: F[]; thumbD: F; palm: F;
   /** 0..1 how much a point belongs to a vein */ vein: F;
 }
 
@@ -204,7 +204,7 @@ export function buildField(seed: number, watchT = 0): HandField {
     if (watchT > 0 && x < 10) { const q = Math.abs(x * axis[0] + y * axis[1] + z * axis[2] - watchT); d += 0.4 * smoothstep(10.5, 7, q) - 0.12 * Math.exp(-(((q - 11.5) / 2.4) ** 2)); }
     return x > 40 ? smax(d, RIM_r - rimDist([x, y, z]), 1.4) : d;
   };
-  return { f, base: bareHand, fingerD: parts.map((p) => p.all), thumbD: th.all, palm, vein };
+  return { f, base: bareHand, fingerD: parts.map((p) => p.all), fingerP: parts.map((p) => p.proxF), fingerQ: parts.map((p) => p.rest2), thumbD: th.all, palm, vein };
 }
 const smin2 = (a: F, b: F, k: number): F => (x, y, z) => smin(a(x, y, z), b(x, y, z), k);
 
@@ -236,8 +236,9 @@ export function skinWeights(h: HandField, p: RV, out: Float32Array) {
     let left = hand;
     for (let i = 0; i < 4; i++) {
       const f = fingers[i]!, [a, b2, c2, tt] = f.j, u0 = norm(sub(b2, a)), u1 = norm(sub(c2, b2)), u2 = norm(sub(tt, c2)), own = e[i]! / s; if (own < 0.01) continue;
-      const g = smoothstep(-8, 9, dot(sub(p, a), norm(add([1, 0, 0], u0)))) * smoothstep(5, -1.5, D[i]! - pa), wf = hand * own * g; if (wf <= 0) continue;
-      const beyond = D[i]! < pa ? 1 : 0, k1 = smoothstep(-5.5, 5.5, dot(sub(p, b2), norm(add(u0, u1)))) * beyond, k2 = smoothstep(-4, 4, dot(sub(p, c2), norm(add(u1, u2))));
+      const past = h.fingerP[i]!(x, y, z) - h.fingerQ[i]!(x, y, z); // a curled tip lies behind the knuckle plane but still belongs to its finger
+      const g = Math.max(smoothstep(-8, 9, dot(sub(p, a), norm(add([1, 0, 0], u0)))), smoothstep(1, 7, past)) * smoothstep(5, -1.5, D[i]! - pa), wf = hand * own * g; if (wf <= 0) continue;
+      const beyond = D[i]! < pa ? 1 : 0, k1 = Math.max(smoothstep(-5.5, 5.5, dot(sub(p, b2), norm(add(u0, u1)))), smoothstep(3, 9, past)) * beyond, k2 = smoothstep(-4, 4, dot(sub(p, c2), norm(add(u1, u2))));
       out[B.finger + i * 3]! += wf * (1 - k1); out[B.finger + i * 3 + 1]! += wf * k1 * (1 - k2); out[B.finger + i * 3 + 2]! += wf * k1 * k2; left -= wf;
     }
     hand = left;
