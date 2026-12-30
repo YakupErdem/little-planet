@@ -8,10 +8,22 @@ Rules for asset code: `docs/CONTRACT.md`. World layout: `src/world/layout.ts`. V
 | `node tools/play.mjs <out> --sheet "cam:elev,az,heading,height,pitch,fov"` | screenshots |
 | `node tools/controls.mjs [--webgl] [--url …]` | presses every key and checks the effect |
 | `node tools/perf.mjs [--vsync] [--q preset] "elev,az,heading,mode,drive"` | frame, CPU and GPU time |
+| `node tools/walk.mjs` | climbing off and on, foot slide, jump, lap on foot |
+| `node tools/accept.mjs` | hemmed-in exit, collisions, cameras on foot, mown grass kept, weather continuity |
+| `node tools/film.mjs <scene …>` | scripted scenes as video |
 | `node tools/lap.mjs` | full lap, checks the mown trail is still there |
 
 ## State (30 Dec 2026): playable, all systems in the world
 Terrain, sky, clouds, night, grass, mowing, clippings, mower, driver and arms, farmhouse, yard props, trees, ground cover, animals, audio, menu, three cameras, photo mode, five presets, WebGL2 path.
+
+## Added 31 Dec 2026
+- Walking (`src/player/walk`): F climbs off and on, walk, run, crouch, jump; own body, feet placed on the ground, grass pressed down.
+- Weather (`src/weather`): one WeatherManager drives clouds, rain, puddles, wetness and drying, wind, fog, lightning, rainbow, animals and sound. Panel on Tab, V next weather, T next light.
+- Movable sun: high, golden hour, sunset, blue hour, moonlight, sunrise. "As it was" returns the fixed sun.
+- Headlights moved to L.
+- Git tag `before-weather` marks the state before this work.
+
+M1 Pro, 1920x1080, Chrome, sync off, 3 s samples: High 61 driving dry, 61 on foot, 56 parked in a storm; Medium 76 and Low 117 in the storm. Safari's engine, High, with automatic resolution: 57 driving, 60 on foot, 52 in a storm.
 
 ## Measured on an M1 Pro, 16 GB, 1920x1080, Chrome, mower driving
 | Preset | fps, display sync on | fps, sync off |
@@ -25,7 +37,7 @@ Terrain, sky, clouds, night, grass, mowing, clippings, mower, driver and arms, f
 "Late" = longer than 20 ms. The sync-off figures predate the last clippings, ambient and terrain changes; the sync-on figures do not.
 
 ## Loading
-- Chrome: 8 to 15 s. Safari's engine (WebKit): about 95 s with nothing cached, about 12 s on later visits.
+- Chrome: 8 to 15 s. Safari's engine (WebKit): 79 s with new shaders (95 s before the weather work), 11 s on later visits.
 - Safari compiles shaders one by one, about 1 s each. Asking for all at once stalled it for good, so `src/core/compileQueue.ts` feeds them singly and shows a count.
 - Scene shaders are compiled through the real scene pass. Compiling the bare scene builds variants that are never drawn.
 - `breathe()` uses a message, not a timer: background tabs slow timers down until loading stops.
@@ -34,9 +46,12 @@ Terrain, sky, clouds, night, grass, mowing, clippings, mower, driver and arms, f
 All controls on WebGPU and WebGL2; reset at 99 places (none tipped over; 1 of 99 missed the strict slope or wheel-contact limit); full lap with the first strip still visible.
 
 ## Not tested
-Nobody has judged the sound by ear. Firefox, Windows, phones. Long sessions.
+Nobody has judged the sound by ear. Sound in Safari during rain and on foot. Birds and insects coming back after rain was checked in code only. Firefox, Windows, phones. Long sessions.
 
 ## Known faults
+- Ground spray and foot splashes are modest. Wet shirt looks slightly blotchy close up.
+- High drops a little below 60 in a storm; automatic resolution makes up part of it.
+- Seams of foreground objects show fine dark specks for a frame when lightning flashes.
 - Faint woven pattern in the dead grass between blades below about 0.4 m.
 - Fine serrated edges on the nearest blades.
 - Cinematic is for photo mode; too slow to drive.
