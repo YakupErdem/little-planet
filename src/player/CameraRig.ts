@@ -22,7 +22,7 @@ const SHOTS = [
 export class CameraRig {
   mode: CameraMode = 'first'; photo = false; yaw = 0; pitch = -13; private dist = 3.5; private oyaw = 0; private opitch = 13;
   private inertia = new Spring3(); private pivot = new Spring3(); private qBody = new THREE.Quaternion(); private first = true; private t = 0; private shot = 0; private shotT = 0; private tyaw = 0; private tpitch = -13;
-  private a = V(); private b = V(); private c = V(); private up = V(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private refFwd = V();
+  private a = V(); private b = V(); private c = V(); private up = V(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private refFwd = V(); private wasFoot = false; private ease = 0; private upS = V();
   private pPos = V(); private pQuat = new THREE.Quaternion(); fovPhoto = 40;
   /** Set when the view cuts, so temporal effects can reset. */
   cut = true;
@@ -63,7 +63,12 @@ export class CameraRig {
       if (walker.view > 0) { cam.position.lerp(walker.eye, walker.view); cam.quaternion.slerp(walker.eyeQuat, walker.view); }
     } else {
       this.up.copy(p.pos).normalize(); this.a.copy(p.pos).addScaledVector(p.up, this.mode === 'third' ? 0.78 : 0.62).addScaledVector(p.fwd, 0.05); const heading = foot ? walker.fwd : p.fwd; if (foot) { this.up.copy(walker.pos).normalize(); this.a.copy(walker.pos).addScaledVector(this.up, 1.12 + walker.air * 0.7); }
-      if (this.first) { this.pivot.snap(this.a); this.refFwd.copy(heading); } const piv = this.pivot.step(this.a, this.mode === 'third' ? 11 : 9, dt);
+      if (this.wasFoot && !foot && !this.first) { // back in the seat the view hangs on the machine again: keep looking from where one was, measured from its nose
+        this.b.crossVectors(p.fwd, this.up).normalize(); this.oyaw += Math.atan2(this.refFwd.dot(this.b), this.refFwd.dot(p.fwd)) / DEG; this.refFwd.copy(p.fwd);
+      }
+      if (this.wasFoot !== foot) this.ease = 1; this.ease = this.first ? 0 : Math.max(0, this.ease - dt / 1.6); this.wasFoot = foot;
+      if (this.first || this.ease === 0) this.upS.copy(this.up); else this.up.copy(this.upS.lerp(this.up, 1 - Math.exp(-dt * 5 * (1.2 - this.ease))).normalize()); // the two stand on slightly different ground
+      if (this.first) { this.pivot.snap(this.a); this.refFwd.copy(heading); } const piv = this.pivot.step(this.a, (this.mode === 'third' ? 11 : 9) - 8 * this.ease, dt);
       let az: number, el: number, d: number, fov: number;
       if (this.mode === 'third') {
         this.oyaw += input.dx * sens; this.opitch = THREE.MathUtils.clamp(this.opitch + input.dy * sens, 1, 74); this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(input.wheel * 0.0008), 1.7, 9);
