@@ -6,10 +6,11 @@
 import * as THREE from 'three/webgpu';
 import { SHADOW_LAYER } from '../core/shadowProxy.ts';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W } from '../core/uniforms.ts';
+import { sun } from './sun.ts';
 import { sunColorAt } from '../core/shaderLib.ts';
 import { cloudShadow } from './Clouds.ts';
-import { MOON_DIR, SUN_DIR, dot, type V3 } from '../core/sphere.ts';
+import { SUN_DIR, dot, type V3 } from '../core/sphere.ts';
 const { Fn, shadow, positionWorld, normalWorld, vec2, vec3, float, mix, smoothstep, abs, max, dot: tdot, normalize, screenCoordinate, interleavedGradientNoise, texture, ivec2, select, vogelDiskSample, clamp } = TSL;
 
 const WHOLE = 31; // half-extent of the planet cascade, covers treetops
@@ -87,14 +88,14 @@ export class KeyLight {
   readonly light = new THREE.DirectionalLight(0xffffff, 1);
   private node: DualShadowNode & N;
   private dir = new THREE.Vector3(); private m = new THREE.Matrix4(); private inv = new THREE.Matrix4(); private v = new THREE.Vector3();
-  private tick = 0; private isMoon = false;
+  private tick = 0; private isMoon = false; private turn = 0;
   private farEvery: number;
   constructor(scene: THREE.Scene, q: ShadowQuality, nearHalf = 5.2) {
     this.farEvery = q.farEvery;
     const l = this.light;
     l.castShadow = true; l.position.set(...SUN_DIR).multiplyScalar(60);
     const moon = vec3(0.62, 0.78, 1).mul(U.moonE).mul(smoothstep(-0.12, 0.05, tdot(normalize(positionWorld), U.moonDir)));
-    (l as N).colorNode = mix(sunColorAt(positionWorld).mul(cloudShadow(positionWorld)), moon, U.keyIsMoon).mul(U.keyFade);
+    (l as N).colorNode = mix(sunColorAt(positionWorld).mul(cloudShadow(positionWorld)), moon, U.keyIsMoon).mul(U.keyFade).mul(W.sunAtt);
     this.node = new DualShadowNode(l, q.near, q.far, nearHalf, q.taps, q.webgl ?? false) as N;
     (l.shadow as N).shadowNode = this.node;
     this.node.far.shadow.autoUpdate = false; this.node.far.shadow.needsUpdate = true;
@@ -126,9 +127,9 @@ export class KeyLight {
   }
   /** `focus` is the player position; also decides which body lights the visible world. */
   update(focus: THREE.Vector3) {
-    const e = Math.asin(dot([focus.x, focus.y, focus.z], SUN_DIR) / focus.length()) * (180 / Math.PI);
-    if (!this.isMoon && e < -47) { this.isMoon = true; this.setDirection(MOON_DIR); }
-    else if (this.isMoon && e > -43) { this.isMoon = false; this.setDirection(SUN_DIR); }
+    const e = Math.asin(dot([focus.x, focus.y, focus.z], sun.dir) / focus.length()) * (180 / Math.PI);
+    if (!this.isMoon && e < -47) this.isMoon = true; else if (this.isMoon && e > -43) this.isMoon = false;
+    const want = this.isMoon ? sun.moon : sun.dir; if (Math.abs(dot(want, this.dir.toArray() as V3)) < 0.9999999) { if (++this.turn % 2 === 0 || dot(want, this.dir.toArray() as V3) < 0.999) this.setDirection(want); }
     U.keyIsMoon.value = this.isMoon ? 1 : 0;
     U.keyFade.value = this.isMoon ? THREE.MathUtils.smoothstep(-e, 43, 56) : THREE.MathUtils.smoothstep(e, -47, -40);
     this.farMatrix.value.copy(this.node.far.shadow.matrix); this.node.center.value.copy(focus);

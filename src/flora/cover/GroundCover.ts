@@ -6,7 +6,8 @@ import * as THREE from 'three/webgpu';
 import type { Asset, FrameInfo, WorldCollider } from '../../core/asset.ts';
 import type { N } from '../../core/tsl.ts';
 import { PLANET_RADIUS } from '../../core/constants.ts';
-import { octEncode, SUN_DIR } from '../../core/sphere.ts';
+import { octEncode } from '../../core/sphere.ts';
+import { sun } from '../../sky/sun.ts';
 import { SPECIES, type Species } from './catalog.ts';
 import { coverPlacement, DATA_WIDTH, pixelScale, plantMaterial } from './plantMaterial.ts';
 import { rockMaterial } from './rocks.ts';
@@ -94,7 +95,7 @@ export function createGroundCover(q: GroundCoverOptions): GroundCover {
       sph.center.set(x, y, z); sph.radius = r + 0.12; let shadowOnly = false;
       if (!fr.intersectsSphere(sph)) {
         const dx = x - cx, dy = y - cy, dz = z - cz; if (sh === 0 || dx * dx + dy * dy + dz * dz > 42) continue;
-        sph.center.set(x - SUN_DIR[0] * sh, y - SUN_DIR[1] * sh, z - SUN_DIR[2] * sh); if (!fr.intersectsSphere(sph)) continue; shadowOnly = true;
+        sph.center.set(x - sun.dir[0] * sh, y - sun.dir[1] * sh, z - sun.dir[2] * sh); if (!fr.intersectsSphere(sph)) continue; shadowOnly = true;
       }
       for (let i = a; i < b; i++) {
         const dx = xyz[i * 3]! - cx, dy = xyz[i * 3 + 1]! - cy, dz = xyz[i * 3 + 2]! - cz, d2 = dx * dx + dy * dy + dz * dz;

@@ -22,7 +22,7 @@ class SkinMaterial extends THREE.MeshStandardNodeMaterial {
 }
 
 export function createSkinMaterial(): THREE.Material {
-  const m = new SkinMaterial(), p = positionGeometry, col = attribute('aCol', 'vec4'), inf = attribute('aInf', 'vec4'), na = attribute('aNail', 'vec4');
+  const m = new SkinMaterial(), p = positionGeometry, col = attribute('aCol', 'vec4'), inf = attribute('aInf', 'vec4'), na = attribute('aNail', 'vec4'); m.name = 'skin';
   const ao = col.x, red = col.y, tan = col.z, dirt = col.w, creaseMm = inf.x.sub(0.5).mul(24), creaseW = inf.y, palmar = inf.z, vein = inf.w, isNail = smoothstep(0.5, 0.6, na.x), isEye = smoothstep(0.2, 0.24, na.x).mul(isNail.oneMinus()), beard = na.w;
   // fine detail fades out before it can alias
   const px = max(positionView.dFdx().length(), positionView.dFdy().length()), fade = (size: number) => smoothstep(size * 0.55, size * 0.2, px);

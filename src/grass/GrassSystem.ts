@@ -9,15 +9,15 @@ import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { terrainHeight } from '../core/baked.ts';
-import { hash31, noise3, surfaceA, surfaceB, windAt } from '../core/shaderLib.ts';
-import { U } from '../core/uniforms.ts';
+import { hash31, noise3, pondDepth, surfaceA, surfaceB, windAt } from '../core/shaderLib.ts';
+import { U, W } from '../core/uniforms.ts';
 import { worldVelocityMRT } from '../core/velocity.ts';
 import { FoliageMaterial } from '../materials/FoliageMaterial.ts';
 import { layBasis, type CutMask } from '../world/CutMask.ts';
 import { FACES, faceDir } from '../world/Terrain.ts';
 import { Rng } from '../core/rng.ts';
 import type { Quality } from '../core/quality.ts';
-const { Fn, attribute, vec2, vec3, vec4, float, floor, fract, tan, normalize, cross, dot, mix, smoothstep, clamp, max, min, sin, cos, select, abs, varyingProperty, cameraViewMatrix, sqrt, positionWorld, length, step } = TSL;
+const { Fn, If, attribute, vec2, vec3, vec4, float, floor, fract, tan, normalize, cross, dot, mix, smoothstep, clamp, max, min, sin, cos, select, abs, varyingProperty, cameraViewMatrix, sqrt, positionWorld, length, step } = TSL;
 
 const FACE_N = 32;
 /** Ring outer distance (m), blade segments, and share of full density still needed at the ring's inner edge. */
@@ -93,7 +93,7 @@ export class GrassSystem {
 
   private material(cut: CutMask, q: Quality): THREE.Material {
     const m = new FoliageMaterial(); m.name = 'grass';
-    const vN = varyingProperty('vec3', 'gN'), vUp = varyingProperty('vec3', 'gUp'), vC = varyingProperty('vec3', 'gCol'), vT = varyingProperty('vec3', 'gTrans'), vS = varyingProperty('vec4', 'gS'), vP = varyingProperty('vec3', 'gP');
+    const vN = varyingProperty('vec3', 'gN'), vUp = varyingProperty('vec3', 'gUp'), vC = varyingProperty('vec3', 'gCol'), vT = varyingProperty('vec3', 'gTrans'), vS = varyingProperty('vec4', 'gS'), vP = varyingProperty('vec3', 'gP'), vW = varyingProperty('float', 'gW');
 
     m.positionNode = Fn(() => {
       const blade = attribute('blade', 'vec4'), vt = attribute('bt', 'vec2'); // blade: u v rank seed, bt: side(-1..1) t(0..1)
@@ -110,7 +110,7 @@ export class GrassSystem {
       const A = surfaceA(up).toVar(), B = surfaceB(up).toVar(), C = cut.sample(up).toVar();
       const root = up.mul(A.x.add(R)).toVar(), dist = length(root.sub(U.camPos)).toVar(), dn = dist.div(q.grassRange);
       // ---- density by rank: ecology first, then distance
-      const alive = min(1, float(1).div(dn.div(4.2).pow(1.75).add(1))).toVar(), dens = clamp(A.z, 0, 1);
+      const alive = min(1, float(1).div(dn.div(4.2).pow(1.75).add(1))).toVar(), pd = pondDepth(up).toVar(), dens = clamp(A.z, 0, 1).mul(smoothstep(0.012, 0.045, pd).mul(-0.72).add(1));
       const fade = smoothstep(alive, alive.mul(0.8), blade.z).mul(step(rnd2.x, dens)).toVar();
       const widen = float(1).div(sqrt(alive)).clamp(1, 3.4);
       // ---- species
@@ -135,6 +135,9 @@ export class GrassSystem {
       // mown lay (stripes) and tyre compression
       const { t: bt, b: bb } = layBasis(up), lay = bt.mul(C.z.mul(2).sub(1)).add(bb.mul(C.w.mul(2).sub(1))).toVar();
       lean.addAssign(lay.mul(cutK.mul(0.42)));
+      // water makes them heavy: tips hang, and in hard rain blades jump as drops strike
+      const load = W.wetGrass.mul(isCut.mul(-0.6).add(1)).toVar(); lean.mulAssign(load.mul(0.42).add(1)); lean.addAssign(own.mul(load.mul(rnd2.z.mul(0.34).add(0.08))));
+      If(W.rain.greaterThan(0.02), () => { const beat = fract(U.time.mul(rnd2.x.mul(0.9).add(0.7)).add(rnd.y.mul(9))), hit = TSL.exp(beat.mul(-13)).mul(sin(beat.mul(46))).mul(W.rain); lean.addAssign(own.mul(hit.mul(0.42))); });
       const press = C.y.mul(rnd.y.mul(0.3).add(0.75)).toVar(); lean.assign(mix(lean, lay.mul(1.35).add(own.mul(0.35)), press));
       // vehicle: blades under the machine fold below the deck, downwash fans them out
       const rel = root.sub(U.mowerPos), mx = dot(rel, U.mowerRight), mz = dot(rel, U.mowerFwd), md = length(vec2(mx, mz));
@@ -144,6 +147,12 @@ export class GrassSystem {
       const wash = smoothstep(1.25, 0.45, md).mul(U.bladeSpin).mul(near);
       lean.addAssign(away.mul(wash.mul(sin(U.time.mul(31).add(rnd.x.mul(6.28))).mul(0.2).add(0.5)))); 
       lean.addAssign(U.mowerFwd.mul(under.mul(0.8)));
+      // the walker: shins part the blades, soles press them flat
+      const wr = root.sub(U.walker.xyz).toVar(), wd = length(wr);
+      If(U.walker.w.greaterThan(0.01).and(wd.lessThan(0.8)), () => {
+        const flatw = wr.sub(up.mul(dot(wr, up))).toVar(), part = smoothstep(0.42, 0.1, length(flatw)).mul(U.walker.w); lean.addAssign(normalize(flatw.add(own.mul(0.02))).mul(part.mul(0.75)));
+        for (const f of [U.footL, U.footR]) { const r = root.sub(f.xyz).toVar(), fd = length(r), k = smoothstep(0.17, 0.06, fd).mul(f.w).toVar(), aw = normalize(r.sub(up.mul(dot(r, up))).add(own.mul(0.01))); lean.assign(mix(lean.add(aw.mul(smoothstep(0.26, 0.1, fd).mul(0.55))), aw.mul(1.35), k)); h.assign(mix(h, min(h, 0.045), k)); }
+      });
       const theta = min(length(lean), 1.42).toVar(), bd = lean.div(max(length(lean), 1e-4)).toVar();
       h.assign(mix(h, min(h, 0.085), under));
       // ---- arc of constant curvature, length preserving
@@ -166,11 +175,14 @@ export class GrassSystem {
       const tipDry = smoothstep(0.62, 1, t).mul(step(0.55, rnd.x.add(B.y.mul(0.4)))).mul(isCut.oneMinus()).mul(0.6);
       const col = mix(base.mul(mix(0.55, 1.28, smoothstep(0, 0.85, t))), straw, max(isDry, tipDry)).toVar();
       col.assign(mix(col, mix(vec3(0.115, 0.145, 0.06), vec3(0.26, 0.25, 0.14), smoothstep(0.8, 1, t)), isCut.mul(isDry.oneMinus()).mul(0.62)));
+      col.mulAssign(load.mul(-0.27).add(1)); // water in the blade's hairs swallows the dry bloom
       vC.assign(col.mul(rnd.z.mul(0.36).add(0.82)));
       vT.assign(mix(col.mul(vec3(1.75, 2.15, 0.95)), straw.mul(0.55), isDry).mul(mix(0.35, 1, smoothstep(0, 0.5, t))));
       // s: x side, y height above ground / canopy height, z canopy height (m) * density, w roughness
       const canopy = mix(float(0.15).mul(A.y), 0.036, cutK).mul(mix(1, 0.4, press));
-      vS.assign(vec4(vt.x, clamp(sy.div(max(canopy, 0.02)), 0, 1), canopy.mul(dens), mix(0.4, 0.72, max(isDry, isCut.mul(0.6)))));
+      vS.assign(vec4(vt.x, clamp(sy.div(max(canopy, 0.02)), 0, 1), canopy.mul(dens), mix(0.4, 0.72, max(isDry, isCut.mul(0.6))).mul(load.mul(-0.5).add(1))));
+      // some tips carry a drop
+      vW.assign(load.add(step(rnd2.x.mul(1.3), load.mul(0.3)).mul(smoothstep(0.86, 0.94, t)).mul(4)));
       return pos;
     })();
 
@@ -184,8 +196,8 @@ export class GrassSystem {
     const rib = smoothstep(0.0, 0.22, abs(vS.x));
     m.colorNode = vC.mul(rib.mul(0.22).add(0.8));
     m.translucencyNode = vT.mul(rib.mul(0.35).add(0.68));
-    m.roughnessNode = vS.w;
-    m.specularStrengthNode = smoothstep(0.1, 0.7, vS.y).mul(0.9);
+    m.roughnessNode = mix(vS.w, float(0.1), smoothstep(1.5, 3, vW));
+    m.specularStrengthNode = smoothstep(0.1, 0.7, vS.y).mul(0.9).mul(min(vW, 1).mul(1.15).add(1)).mul(smoothstep(1.5, 3, vW).mul(2.2).add(1));
     // sky visibility falls exponentially into the sward; sunlight is attenuated along its own slant path
     const depth = vS.y.oneMinus().mul(vS.z);
     m.aoNode = TSL.exp(depth.mul(-12)).mul(0.88).add(0.1);

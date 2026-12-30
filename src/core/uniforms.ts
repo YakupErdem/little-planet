@@ -37,4 +37,28 @@ export const U = {
   viewProj: u(new THREE.Matrix4()),
   prevViewProj: u(new THREE.Matrix4()),
   headlight: u(0),
+  /** Feet of the walker: xyz ground point, w pressure 0..1. Body: where the shins push through the grass. */
+  footL: u(new THREE.Vector4(0, 0, 0, 0)), footR: u(new THREE.Vector4(0, 0, 0, 0)), walker: u(new THREE.Vector4(0, 0, 0, 0)),
+};
+
+/** Weather as the shaders see it. Written once per frame by src/weather/WeatherManager.ts, nowhere else. At rest every value is neutral: the clear day the planet was lit for. */
+export const W = {
+  /** Shift of the cloud map (0 = scattered fair-weather clouds), closing of the deck 0..1, and darkness of its water 0..1. */
+  cover: u(0), overcast: u(0), storm: u(0), /** clock that carries the clouds, faster in wind */ cloudT: u(0),
+  /** Share of direct sun left, and multiplier for the light of the sky. */
+  sunAtt: u(1), ambient: u(1),
+  /** Haze multiplier, ground mist 0..1, brightness of the light scattered in thick air. */
+  haze: u(1), mist: u(0), airlight: u(1.4),
+  rain: u(0),
+  /** Water on surfaces 0..1, each with its own rate of drying. */
+  wetGrass: u(0), wetLeaf: u(0), wetSoil: u(0), wetWood: u(0), wetMetal: u(0), wetCloth: u(0),
+  /** Fill level of the hollows 0..1, and water dripping from crowns and eaves 0..1. */
+  puddle: u(0), drip: u(0),
+  /** Direction toward the last lightning flash and its present brightness. */
+  flashDir: u(new THREE.Vector3(0, 1, 0)), flash: u(0),
+  rainbow: u(0), flare: u(0), /** richer dusk colours when the player has moved the sun, 0..1 */ afterglow: u(0),
+  /** Rotation axis of the wind around the planet, and the integral of that axis over time, which carries the gusts. */
+  windAxis: u(new THREE.Vector3(0.35, 0.2, 1).normalize()), windDrift: u(new THREE.Vector3()),
+  /** Shelter: planet to house matrix. */
+  house: u(new THREE.Matrix4()),
 };

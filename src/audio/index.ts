@@ -2,7 +2,8 @@
 import type * as THREE from 'three/webgpu';
 import { MOWER, type MowerState } from '../vehicle/spec.ts';
 import { SITES } from '../world/layout.ts';
-import { effectiveSunElevation, dot, norm, SUN_DIR, type V3 } from '../core/sphere.ts';
+import { effectiveSunElevation, dot, norm, type V3 } from '../core/sphere.ts';
+import { sun as sunNow } from '../sky/sun.ts';
 import { PLANET_RADIUS } from '../core/constants.ts';
 import { Rng } from '../core/rng.ts';
 import { Ear, Emitter, Knob, loadWorklets, outdoorImpulse, type EmitterOpts } from './graph.ts';
@@ -187,7 +188,7 @@ export class Soundscape {
       else if (kind === 'canopy' && r.next() < 0.75) { const t = r.pick(this.trees), R = PLANET_RADIUS + t.h * r.range(0.7, 1.25); b.x = t.dir[0] * R + r.range(-1, 1); b.y = t.dir[1] * R + r.range(-1, 1); b.z = t.dir[2] * R + r.range(-1, 1); }
       else if (kind === 'far') this.around(b, r.range(18, 30), r.range(0, 6.283), r.range(9, 16));
       else this.around(b, r.range(7, 19), r.range(0, 6.283), kind === 'canopy' ? r.range(3, 5) : r.range(0.6, 1.8));
-      const l = Math.hypot(b.x, b.y, b.z), c = (b.x * this.ear.ux + b.y * this.ear.uy + b.z * this.ear.uz) / l, sun = Math.asin((b.x * SUN_DIR[0] + b.y * SUN_DIR[1] + b.z * SUN_DIR[2]) / l) * DEG;
+      const l = Math.hypot(b.x, b.y, b.z), c = (b.x * this.ear.ux + b.y * this.ear.uy + b.z * this.ear.uz) / l, sun = Math.asin((b.x * sunNow.dir[0] + b.y * sunNow.dir[1] + b.z * sunNow.dir[2]) / l) * DEG;
       const near = Math.hypot(b.x - P.x, b.y - P.y, b.z - P.z) < 4; // nobody sings right next to a running mower
       if (!near && c > -0.1 && (d.night ? sun < 2 : sun > -24)) return true;
     }

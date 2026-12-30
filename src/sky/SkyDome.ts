@@ -1,10 +1,10 @@
 /** Background: scattering tables, sun and moon discs, stars and the volumetric cloud layer. */
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W } from '../core/uniforms.ts';
 import { hash31, noise3, skyRadiance, sunColorAt, sunElevEff } from '../core/shaderLib.ts';
 import type { Clouds } from './Clouds.ts';
-const { Fn, vec3, vec4, float, normalize, dot, mix, smoothstep, floor, fract, max, abs, sqrt, exp, sin, screenUV, positionLocal, mrt, varying, cross } = TSL;
+const { Fn, If, vec3, vec4, float, normalize, dot, mix, smoothstep, floor, fract, max, abs, sqrt, exp, sin, screenUV, positionLocal, mrt, varying, cross } = TSL;
 
 export function createSkyDome(clouds: Clouds): THREE.Mesh {
   const m = new THREE.MeshBasicNodeMaterial(); m.name = 'sky'; m.side = THREE.BackSide; m.depthWrite = false; m.fog = false;
@@ -13,6 +13,12 @@ export function createSkyDome(clouds: Clouds): THREE.Mesh {
   m.colorNode = Fn(() => {
     const d = normalize(vDir).toVar(), sky = skyRadiance(d, U.camUp, U.camDip).toVar();
     const e = sunElevEff(U.camUp), nightK = smoothstep(-0.02, -0.24, e).toVar();
+    // dusk: ozone violet overhead, rose band above the sun and over the earth's shadow opposite
+    If(W.afterglow.greaterThan(0.01), () => {
+      const lum = dot(sky, vec3(0.2126, 0.7152, 0.0722)), h = dot(d, U.camUp), low = smoothstep(0.34, 0.04, e).mul(smoothstep(-0.62, -0.3, e)).mul(W.afterglow).mul(W.overcast.mul(-0.85).add(1)).toVar(), toSun = dot(d, U.sunDir).mul(0.5).add(0.5);
+      const blue = smoothstep(-0.02, -0.2, e).toVar(), violet = mix( vec3(0.6, 0.62, 1.5), vec3(0.42, 0.7, 1.75), blue), rose = mix(vec3(1.42, 0.7, 0.98), vec3(0.98, 0.72, 1.35), blue), hi = smoothstep(0.05, 0.6, h), mid = exp(h.sub(0.3).mul(3.6).pow(2).negate());
+      sky.assign(mix(sky, vec3(lum).mul(violet), hi.mul(0.9).mul(low))); sky.assign(mix(sky, vec3(lum).mul(rose).mul(1.12), mid.mul(low).mul(mix(0.62, 0.36, toSun))));
+    });
     // stars: hashed cells on a sphere of directions, magnitude distribution skewed to faint
     const star = (scale: number, thr: number) => { const q = d.mul(scale), c = floor(q), r = hash31(c), f = fract(q).sub(r.mul(0.6).add(0.2)), g = exp(dot(f, f).mul(-scale * 4.2)); const mag = smoothstep(thr, 1, r.z).pow(3); return mix(vec3(1, 0.82, 0.66), vec3(0.72, 0.84, 1), r.x).mul(g.mul(mag)).mul(sin(U.time.mul(r.y.mul(5).add(2)).add(r.x.mul(40))).mul(0.18).add(0.9)); };
     const horizonK = smoothstep(-0.28, 0.35, dot(d, U.camUp)), ax = normalize(vec3(0.5, 0.42, -0.76)), band = exp(dot(d, ax).pow(2).mul(-26)), mw = noise3(d.mul(0.9)).r.mul(noise3(d.mul(2.3)).a.mul(0.8).add(0.5));

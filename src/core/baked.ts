@@ -6,7 +6,7 @@ import { IRR_DIM, SKY_DIM, TRANS_DIM } from '../sky/atmosphereModel.dims.ts';
 
 export interface Baked {
   noise3: THREE.Data3DTexture; skyRay: THREE.Data3DTexture; skyMie: THREE.Data3DTexture; irr: THREE.Data3DTexture;
-  trans: THREE.DataTexture; surfA: THREE.DataTexture; surfB: THREE.DataTexture;
+  trans: THREE.DataTexture; surfA: THREE.DataTexture; surfB: THREE.DataTexture; /** x: fill level at which a point goes under water, y: depth of that hollow when full (m) */ pond: THREE.DataTexture; pondCpu: Uint16Array;
   /** CPU copies: height, grass length factor, grass density, moisture; soil/dry/path/bloom bytes; sun transmittance. */
   height: Float32Array; grass: Float32Array; density: Float32Array; moisture: Float32Array; eco: Uint8Array; transCpu: Float32Array;
 }
@@ -33,7 +33,7 @@ const tex3 = (b: ArrayBuffer, w: number, h: number, d: number) => {
 
 export async function loadBaked(): Promise<Baked> {
   if (baked.noise3) return baked;
-  const [noise, ray, mie, trans, irr, a, b] = await Promise.all(['noise3', 'skyRay', 'skyMie', 'trans', 'irr', 'surfA', 'surfB'].map(bin));
+  const [noise, ray, mie, trans, irr, a, b, pd] = await Promise.all(['noise3', 'skyRay', 'skyMie', 'trans', 'irr', 'surfA', 'surfB', 'pond'].map(bin));
   const n = new THREE.Data3DTexture(new Uint8Array(noise!), 64, 64, 64); n.format = THREE.RGBAFormat;
   baked.noise3 = setup(n, THREE.RepeatWrapping);
   baked.skyRay = tex3(ray!, SKY_DIM.az, SKY_DIM.view, SKY_DIM.sun);
@@ -46,7 +46,7 @@ export async function loadBaked(): Promise<Baked> {
   const ch = [0, 1, 2, 3].map(() => new Float32Array(N * N));
   for (let i = 0; i < N * N; i++) for (let c = 0; c < 4; c++) ch[c]![i] = THREE.DataUtils.fromHalfFloat(au[i * 4 + c]!);
   [baked.height, baked.grass, baked.density, baked.moisture] = ch as [Float32Array, Float32Array, Float32Array, Float32Array];
-  baked.eco = bu;
+  baked.eco = bu; baked.pondCpu = new Uint16Array(pd!); baked.pond = setup(new THREE.DataTexture(baked.pondCpu, N, N, THREE.RGFormat, THREE.HalfFloatType), THREE.ClampToEdgeWrapping);
   const tu = new Uint16Array(trans!);
   baked.transCpu = Float32Array.from(tu, (v) => THREE.DataUtils.fromHalfFloat(v));
   return baked;
@@ -58,4 +58,9 @@ export const terrainHeight = (x: number, y: number, z: number) => sampleOct(bake
 export function ecologyAt(x: number, y: number, z: number, channel: 0 | 1 | 2 | 3): number {
   const [u, v] = octEncode(x, y, z), inner = SURFACE_SIZE - 2 * OCT_GUTTER;
   return baked.eco[(((v * inner + OCT_GUTTER) | 0) * SURFACE_SIZE + ((u * inner + OCT_GUTTER) | 0)) * 4 + channel]! / 255;
+}
+/** Depth of standing water (m, <= 0 on land) at fill level `level`. Same tables as `pondDepth` in the shaders. */
+export function pondDepthAt(x: number, y: number, z: number, level: number): number {
+  const [u, v] = octEncode(x, y, z), inner = SURFACE_SIZE - 2 * OCT_GUTTER, o = (((v * inner + OCT_GUTTER) | 0) * SURFACE_SIZE + ((u * inner + OCT_GUTTER) | 0)) * 2;
+  return (level - THREE.DataUtils.fromHalfFloat(baked.pondCpu[o]!)) * THREE.DataUtils.fromHalfFloat(baked.pondCpu[o + 1]!);
 }

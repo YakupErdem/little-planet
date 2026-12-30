@@ -10,9 +10,11 @@ import { sss } from 'three/addons/tsl/display/SSSNode.js';
 import { taau } from './TemporalUpscale.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { TSL, type N } from '../core/tsl.ts';
-import { U } from '../core/uniforms.ts';
+import { U, W } from '../core/uniforms.ts';
 import { PLANET_RADIUS } from '../core/constants.ts';
-import { ambientAt, sunColorAt } from '../core/shaderLib.ts';
+import { ambientAt, noise3, sunColorAt } from '../core/shaderLib.ts';
+import { rainbow, shadePuddles } from '../weather/puddles.ts';
+import type { Fx } from '../weather/Fx.ts';
 import type { KeyLight } from '../sky/KeyLight.ts';
 import type { Quality } from '../core/quality.ts';
 const { Fn, pass, mrt, output, velocity, uniform, uv, vec2, vec3, vec4, float, mix, smoothstep, dot, normalize, max, min, exp, clamp, rtt, Loop, If, fract, floor, interleavedGradientNoise, screenCoordinate, screenSize, texture, getViewPosition, luminance, agxToneMapping, length, select, cameraProjectionMatrixInverse } = TSL;
@@ -21,6 +23,9 @@ export class Pipeline {
   readonly pipeline: THREE.RenderPipeline;
   private scenePass: N; private composite: N; private aoPass: N = null; private sssPass: N = null; private haze: N = null; private bloomPass: N;
   readonly exposure = uniform(1); readonly shutter = uniform(0.5); readonly blurAmount = uniform(1); readonly grain = uniform(1); readonly focusFade = uniform(1); readonly skyND = uniform(1);
+  /** Sun on the image: place, strength (0 = behind the viewer), colour. */
+  readonly sunUv = uniform(new THREE.Vector2()); readonly flareK = uniform(0);
+  private fx: Fx; private fxPass: N; private fxOn = uniform(1);
   private invProj = uniform(new THREE.Matrix4()); private camWorld = uniform(new THREE.Matrix4());
   private meterRT: THREE.RenderTarget; private meterQuad: THREE.QuadMesh; private meterBusy = false; private meterTick = 0;
   /** Mean scene luminance before exposure (geometric, centre-weighted); 0 until the first reading. */
@@ -31,10 +36,10 @@ export class Pipeline {
   /** After a camera cut the old readings say nothing about the new view. */
   resetMeter() { this.meterEpoch++; this.metered = this.meteredMean = 0; this.meterTick = 3; }
   /** Builds every scene shader in the form this pass draws with. */
-  compile(renderer: THREE.WebGPURenderer): Promise<unknown> { return this.scenePass.compileAsync(renderer); }
-  private upscale: N; private scale = 0;
+  async compile(renderer: THREE.WebGPURenderer): Promise<void> { await this.scenePass.compileAsync(renderer); }
+  private upscale: N; private scale = 0; private sunP = new THREE.Vector3(); private sunQ = new THREE.Vector3();
 
-  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, key: KeyLight, q: Quality) {
+  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, key: KeyLight, q: Quality, fx: Fx) {
     renderer.toneMapping = THREE.NoToneMapping;
     const sp = (this.scenePass = pass(scene, camera, { samples: 0 }));
     sp.setMRT(mrt({ output, velocity }));
@@ -59,11 +64,12 @@ export class Pipeline {
         const sunny = smoothstep(-0.05, 0.12, dot(up, mix(U.sunDir, U.moonDir, U.keyIsMoon))).mul(0.62);
         c.rgb.mulAssign(select(sky, 1, mix(1, s, sunny)));
       }
+      c.rgb.assign(shadePuddles(c.rgb, wp, sky, (p) => worldAt(p, depth.sample(p).r), (p) => depth.sample(p).r.greaterThanEqual(0.99999), (p) => color.sample(p).rgb, (p) => key.sampleFar(p), q.name === 'low' ? 7 : 13));
       c.rgb.mulAssign(select(sky, this.skyND, 1)); // graduated ND filter, as on a documentary camera
       // Standing in dusk, everything still in daylight is seen through the long red path across the terminator
       const camE = dot(normalize(U.camPos), U.sunDir), dusk = smoothstep(0.08, -0.3, camE).toVar(), dir = normalize(wp.sub(U.camPos));
       const day = select(sky, dot(dir, U.sunDir).max(0).mul(0.62), dot(up, U.sunDir).sub(camE).mul(1.5).add(length(wp.sub(U.camPos)).mul(0.012)).clamp(0, 1.3));
-      c.rgb.mulAssign(exp(vec3(0.55, 1.5, 2.9).mul(day.mul(dusk).negate())));
+      c.rgb.mulAssign(exp(mix(vec3(0.55, 1.5, 2.9), vec3(1.5, 1.35, 0.95), W.afterglow.mul(smoothstep(-0.12, -0.36, camE))).mul(day.mul(dusk).negate())));
       return vec4(c.rgb, 1);
     })();
 
@@ -74,9 +80,11 @@ export class Pipeline {
         const cs = dot(rd, U.sunDir), g = 0.72, ph = float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(cs.mul(2 * g)).pow(1.5)).mul(0.8).add(0.03), prev = float(0).toVar();
         Loop(n, ({ i }: N) => {
           const t1 = L.mul(float(i).add(1).div(n).pow(1.6)), dt = t1.sub(prev), p = U.camPos.add(rd.mul(prev.add(dt.mul(jit)))).toVar(); prev.assign(t1);
-          const alt = p.length().sub(PLANET_RADIUS), den = exp(alt.max(0).mul(-0.24)).mul(0.0042).mul(step2(alt)), a = den.mul(dt);
+          const alt = p.length().sub(PLANET_RADIUS), den = exp(alt.max(0).mul(-0.24)).mul(0.0042).mul(W.haze).toVar();
+          If(W.mist.greaterThan(0.002), () => { const m = noise3(p.mul(0.16).add(W.windDrift.mul(0.012))), m2 = noise3(p.mul(0.47).sub(W.windDrift.mul(0.02))); den.addAssign(exp(alt.max(0).mul(-1.5)).mul(smoothstep(0.28, 0.75, m.r.mul(0.65).add(m2.r.mul(0.35)))).mul(W.mist).mul(0.2)); });
+          const a = den.mul(step2(alt)).mul(dt);
           const sh = key.sampleFar(p);
-          S.addAssign(T.mul(a).mul(sunColorAt(p).mul(U.keyIsMoon.oneMinus()).mul(sh.mul(ph)).add(ambientAt(p, normalize(p)).mul(1 / (4 * Math.PI) * 1.4)))); T.mulAssign(exp(a.negate()));
+          S.addAssign(T.mul(a).mul(sunColorAt(p).mul(U.keyIsMoon.oneMinus()).mul(W.sunAtt).mul(sh.mul(ph)).add(ambientAt(p, normalize(p)).mul(W.airlight.mul(1 / (4 * Math.PI)))))); T.mulAssign(exp(a.negate()));
         });
         return vec4(S, T);
       })();
@@ -91,9 +99,10 @@ export class Pipeline {
           h.addAssign(v.mul(w)); wt.addAssign(w); near.assign(select(e.lessThan(best), v, near)); best.assign(min(best, e));
         }
         h.assign(select(wt.greaterThan(0.05), h.div(max(wt, 1e-4)), near));
-        const camE = dot(normalize(U.camPos), U.sunDir); h.rgb.mulAssign(mix(vec3(1), vec3(0.72, 0.42, 0.24), smoothstep(0.08, -0.3, camE)));
+        const camE = dot(normalize(U.camPos), U.sunDir); h.rgb.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.42, 0.24), vec3(0.34, 0.4, 0.62), W.afterglow.mul(smoothstep(-0.12, -0.36, camE))), smoothstep(0.08, -0.3, camE)));
         return vec4(base.rgb.mul(h.a).add(h.rgb), 1); })();
     }
+    { const base = lit; lit = Fn(() => { const c = vec4(base).toVar(); If(W.rainbow.greaterThan(0.01), () => { const ray = worldAt(uv(), depth.sample(uv()).r).sub(U.camPos); c.rgb.addAssign(rainbow(normalize(ray), length(ray))); }); return c; })(); }
     this.composite = rtt(lit, null, null, { type: THREE.HalfFloatType });
 
     // light meter: one pixel holding the centre-weighted mean log luminance, read back now and then
@@ -108,6 +117,10 @@ export class Pipeline {
     const up = taau(this.composite, depth, vel, camera) as N; up.currentFrameWeight = 0.05; this.upscale = up;
     const upTex = up.getTextureNode();
     let img: N = upTex;
+    // rain, spray, leaves and lightning, in their own layer at output resolution (see weather/Fx.ts); skipped while nothing falls
+    this.fx = fx; fx.attach((p) => { const z = depth.sample(p).r; return select(z.greaterThanEqual(0.99999), float(1e4), length(worldAt(p, z).sub(U.camPos))); });
+    const fp = (this.fxPass = pass(fx.scene, camera, { samples: 0, depthBuffer: false })), draw = fp.updateBefore.bind(fp); fp.updateBefore = (f: N) => { if (this.fxOn.value > 0) return draw(f); };
+    const layer = fp.getTextureNode('output'), withFx = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.fxOn.greaterThan(0), () => { const l = layer.sample(p).toVar(); o.assign(o.mul(l.a.oneMinus()).add(l.rgb)); }); return o; };
     if (q.motionBlur) {
       // 180-degree shutter, clamped; five taps are enough at these speeds
       const mb = Fn(() => {
@@ -115,10 +128,10 @@ export class Pipeline {
         v.mulAssign(min(l, 0.02).div(max(l, 1e-6))); const j = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.2);
         let s: N = upTex.sample(p).rgb;
         for (const k of [-0.5, -0.25, 0.25, 0.5]) s = s.add(upTex.sample(clamp(p.add(v.mul(j.add(k))), 0.0005, 0.9995)).rgb);
-        return vec4(s.div(5), 1);
+        return vec4(withFx(s.div(5), p), 1);
       })();
       img = rtt(mb, null, null, { type: THREE.HalfFloatType });
-    }
+    } else img = rtt(Fn(() => vec4(withFx(upTex.sample(uv()).rgb, uv()), 1))(), null, null, { type: THREE.HalfFloatType });
     // shoulder ahead of the film curve: far sunlit slopes seen from the dark side stay readable instead of burning out
     const local = (c: N): N => {
       const e = luminance(c), over = max(e.div(2.1), 1), k = over.pow(-0.45);
@@ -133,6 +146,14 @@ export class Pipeline {
       const lo = min(c0, nb).mul(0.8), hi = max(c0, nb).mul(1.25);
       const c = local(clamp(c0.add(c0.sub(nb).mul(0.42)), lo, hi).mul(this.exposure)).toVar();
       c.assign(mix(c, this.bloomPass.rgb.div(0.055 * 3.2), 0.05));
+      // the lens answers a naked sun with a faint veil and two ghosts
+      If(this.flareK.greaterThan(0.002), () => {
+        const asp = img.size(0).x.div(img.size(0).y), sp = this.sunUv, o = p.sub(sp).mul(vec2(asp, 1)), ax = p.sub(0.5).mul(vec2(asp, 1)), sx = sp.sub(0.5).mul(vec2(asp, 1)); let open: N = float(0);
+        for (const [x, y] of [[0, 0], [0.006, 0.003], [-0.005, 0.005], [0.003, -0.007], [-0.006, -0.004]] as const) open = open.add(depth.sample(sp.add(vec2(x, y))).r.greaterThanEqual(0.99999).select(0.2, 0));
+        const g = (k: number, r: number, w: number) => { const d = length(ax.add(sx.mul(k))).toVar(); return smoothstep(r, r * (1 - w), d).mul(smoothstep(r * (1 - w * 3), r, d).mul(0.75).add(0.25)); };
+        const tint = sunColorAt(U.camPos).div(U.sunE), veil = exp(length(o).mul(-5.5)).mul(0.05), streak = exp(o.y.abs().mul(-190)).mul(exp(o.x.abs().mul(-3.2))).mul(0.045);
+        c.addAssign(tint.mul(veil.add(streak)).add(vec3(0.5, 0.75, 0.62).mul(tint).mul(g(0.42, 0.055, 0.25).mul(0.007))).add(vec3(0.9, 0.5, 0.7).mul(tint).mul(g(0.9, 0.12, 0.12).mul(0.004))).mul(open.mul(this.flareK)));
+      });
       const q2 = p.sub(0.5).mul(vec2(1.15, 1)), vig = float(1).sub(smoothstep(0.32, 0.95, length(q2)).mul(0.36)); c.mulAssign(vig);
       const t = agxToneMapping(c, float(1)).toVar();
       // print grade in display-linear: gentle S-curve, warm highlights, cool shadows, restrained chroma
@@ -158,6 +179,8 @@ export class Pipeline {
   getScale() { return this.scale; }
   render(camera: THREE.PerspectiveCamera) {
     this.invProj.value.copy(camera.projectionMatrixInverse); this.camWorld.value.copy(camera.matrixWorld);
+    this.fxOn.value = this.fx.active ? 1 : 0;
+    { const s = this.sunP.copy(U.sunDir.value).multiplyScalar(90).add(camera.position), facing = this.sunQ.copy(U.sunDir.value).transformDirection(camera.matrixWorldInverse).z < -0.1; s.applyMatrix4(U.viewProj.value); this.sunUv.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); this.flareK.value = facing ? (W.flare.value as number) * THREE.MathUtils.smoothstep(1.12 - out, 0, 0.25) : 0; }
     this.pipeline.render();
     if (++this.meterTick % 6 === 0 && !this.meterBusy) {
       const r = this.pipeline.renderer, t = r.getRenderTarget(); r.setRenderTarget(this.meterRT); this.meterQuad.render(r); r.setRenderTarget(t); this.meterBusy = true; const epoch = this.meterEpoch;

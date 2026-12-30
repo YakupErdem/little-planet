@@ -9,6 +9,7 @@ import { U } from '../core/uniforms.ts';
 import { noise3, rotateAround } from '../core/shaderLib.ts';
 import { Rng } from '../core/rng.ts';
 import { SUN_DIR, norm, type V3 } from '../core/sphere.ts';
+import { sun } from '../sky/sun.ts';
 import { PATHS } from '../world/layout.ts';
 import { GROUP, SPARROW_FEET, SPARROW_NECK, sparrow, swallow } from './birdParts.ts';
 import { frameStep, groundRadiusCpu, instanced, tangent, toView, tracked, worldSpace } from './worldSpace.ts';
@@ -73,7 +74,7 @@ export interface BirdOptions { swallows?: number; sparrows?: number; seed?: numb
 /** `perches`: world-space points where a small bird can stand (branches, fence posts, chimney). Night-side ones are ignored. */
 export function createBirds(perches: V3[] = [], opts: BirdOptions = {}): Asset {
   const group = new THREE.Group(), rng = new Rng(opts.seed ?? 31), n = opts.sparrows ?? 3; group.add(swallows(Math.min(11, Math.max(1, opts.swallows ?? 9)), opts.seed ?? 31));
-  const sunny = (p: V3) => { const l = Math.hypot(...p); return (p[0] * SUN_DIR[0] + p[1] * SUN_DIR[1] + p[2] * SUN_DIR[2]) / l > -0.1; };
+  const sunny = (p: V3) => { const l = Math.hypot(...p); return (p[0] * sun.dir[0] + p[1] * sun.dir[1] + p[2] * sun.dir[2]) / l > -0.1; };
   // bare earth where a sparrow is not lost in the grass: the footpath and the trodden track
   const earth: V3[] = opts.ground ?? [PATHS.trodden[1]!, PATHS.trodden[2]!, PATHS.footpath[1]!, PATHS.footpath[3]!].map((d) => { const r = groundRadiusCpu(d) + 0.012; return [d[0] * r, d[1] * r, d[2] * r]; });
   const spots = [...earth.map((p) => ({ p: new THREE.Vector3(...p), ground: true })), ...perches.filter(sunny).map((p) => ({ p: new THREE.Vector3(...p), ground: false }))];

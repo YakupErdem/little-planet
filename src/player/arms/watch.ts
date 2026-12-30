@@ -73,7 +73,7 @@ export function createWatchMaterials(profile: Float32Array) {
   const axis = norm(rest.elbow), radial = perp([0, 0, 1], axis), c = cross(axis, radial), dorsal = c[1] > 0 ? c : mul(c, -1), A0 = (94 * Math.PI) / 180, out: V = [0, 1, 2].map((i) => radial[i]! * Math.cos(A0) + dorsal[i]! * Math.sin(A0)) as V, X = mul(axis, -1), Y = cross(out, X); void profile;
   const ctr = vec3(...axis).mul(WATCH_T * 1e-3), vX = vec3(...X), vY = vec3(...Y), vZ = vec3(...out);
   const angles = uniform(new THREE.Vector3()), aux = attribute('aux', 'vec4'), pid = aux.w, is = (k: number) => step(k - 0.05, pid).mul(step(pid, k + 0.05));
-  const m = new THREE.MeshStandardNodeMaterial(), q = positionLocal.sub(ctr), lx = q.dot(vX), ly = q.dot(vY), lz = q.dot(vZ), ang = is(HOUR).mul(angles.x).add(is(MIN).mul(angles.y)).add(is(SEC).mul(angles.z)), cs = cos(ang), sn = sin(ang);
+  const m = new THREE.MeshStandardNodeMaterial(), q = positionLocal.sub(ctr), lx = q.dot(vX), ly = q.dot(vY), lz = q.dot(vZ), ang = is(HOUR).mul(angles.x).add(is(MIN).mul(angles.y)).add(is(SEC).mul(angles.z)), cs = cos(ang), sn = sin(ang); m.name = 'watch';
   m.positionNode = ctr.add(vX.mul(lx.mul(cs).add(ly.mul(sn)))).add(vY.mul(ly.mul(cs).sub(lx.mul(sn)))).add(vZ.mul(lz));
   const g = positionGeometry.sub(ctr), d = vec2(g.dot(vX), g.dot(vY)).mul(1000), r = d.length(), th = atan(d.x, d.y).div(TAU), n = noise3(positionGeometry.mul(37)), n2 = noise3(positionGeometry.mul(120));
   // printed dial: minute track, longer fives, maker's line, warm age at the rim

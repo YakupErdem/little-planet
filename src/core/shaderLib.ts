@@ -2,7 +2,7 @@
 import { baked } from './baked.ts';
 import { CUT_SIZE, HORIZON_DIP, OCT_GUTTER, PLANET_RADIUS, SURFACE_SIZE } from './constants.ts';
 import { TSL, type N } from './tsl.ts';
-import { U } from './uniforms.ts';
+import { U, W } from './uniforms.ts';
 import { IRR_DIM, MIE_G, SKY_DIM, SUN_U0, TRANS_DIM } from '../sky/atmosphereModel.dims.ts';
 const { Fn, vec2, vec3, vec4, float, texture, texture3D, normalize, dot, cross, abs, sign, sqrt, asin, acos, max, clamp, mix, smoothstep, select, sin, cos, fract, step } = TSL;
 
@@ -45,6 +45,8 @@ export const octDir = (uv: N, size: number): N => {
 export const surfaceA = (dir: N): N => texture(baked.surfA, octUv(dir, SURFACE_SIZE)).level(0);
 /** x soil, y dryness, z path, w bloom. */
 export const surfaceB = (dir: N): N => texture(baked.surfB, octUv(dir, SURFACE_SIZE)).level(0);
+/** Depth of standing water in metres, negative on the banks. */
+export const pondDepth = (dir: N): N => { const p = texture(baked.pond, octUv(dir, SURFACE_SIZE)).level(0); return W.puddle.sub(p.x).mul(p.y); };
 export { CUT_SIZE };
 
 // ---- position-dependent sun, sky and ambient -------------------------------------------------
@@ -73,7 +75,10 @@ export const ambientAt = /*@__PURE__*/ Fn(([pos, n]: N) => {
   const day = mix(vec3(dot(raw, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.04, 1, 0.95)), raw, 0.66).mul(1.16);
   const nightK = smoothstep(0.02, -0.3, e), moonUp = smoothstep(-0.2, 0.5, dot(up, U.moonDir));
   const night = vec3(...MOON_TINT).mul(dot(n, up).mul(0.35).add(0.65)).mul(nightK.mul(moonUp.mul(0.75).add(0.25))).mul(U.moonE.mul(0.16));
-  return day.add(night);
+  // under a closed deck the light comes evenly from above, without the blue of the open sky
+  const l = dot(raw, vec3(0.2126, 0.7152, 0.0722)), grey = mix(vec3(l).mul(vec3(0.93, 1, 1.07)), raw, 0.22).mul(dot(n, up).mul(0.42).add(0.72));
+  const flash = vec3(0.72, 0.82, 1).mul(W.flash.mul(dot(n, W.flashDir).mul(0.45).add(0.75).max(0.2)));
+  return mix(day, grey, W.overcast).add(night.mul(W.overcast.mul(-0.6).add(1))).mul(W.ambient).add(flash);
 });
 
 /** Sky radiance (no sun disc, no clouds) in direction `d` for an observer whose local up is `up`. */
@@ -87,7 +92,10 @@ export const skyRadiance = /*@__PURE__*/ Fn(([d, up, dip]: N) => {
   const night = mix(vec3(0.3, 0.42, 0.72), vec3(0.1, 0.17, 0.4), sqrt(v)).mul(nightK).mul(cm.pow(24).mul(1.4).add(cm.pow(3).mul(0.5)).add(0.55)).mul(U.moonE.mul(0.075));
   // blue hour: with the sun gone the high sky is lit through a long ozone path, which removes red and green
   const ozone = mix(vec3(1), vec3(0.3, 0.62, 1.1), smoothstep(-0.02, -0.12, e).mul(smoothstep(0.03, 0.32, v)));
-  return ray.mul(ozone).add(mie.mul(ph).mul(ozone)).mul(U.sunE).add(night);
+  const clear = ray.mul(ozone).add(mie.mul(ph).mul(ozone)).mul(U.sunE).add(night).toVar();
+  // closed deck: brighter overhead than at the horizon, keeps a trace of the colour behind it
+  const l = dot(clear.min(vec3(6)), vec3(0.2126, 0.7152, 0.0722)), veil = mix(vec3(l).mul(vec3(0.9, 0.99, 1.1)), clear.min(vec3(6)), 0.3).mul(max(dot(d, up), 0).mul(0.35).add(0.75));
+  return mix(clear, veil, W.overcast).mul(mix(1, W.ambient, W.overcast)).add(vec3(0.6, 0.72, 1).mul(W.flash.mul(0.22)));
 });
 
 // ---- wind ------------------------------------------------------------------------------------
@@ -96,10 +104,10 @@ export const skyRadiance = /*@__PURE__*/ Fn(([d, up, dip]: N) => {
  * Gust fronts travel along the flow; all vegetation, cloth, pollen and audio use this same field.
  */
 export const windAt = /*@__PURE__*/ Fn(([pos]: N) => {
-  const up = normalize(pos), axis = normalize(vec3(0.35, 0.2, 1));
-  const base = cross(axis, up).toVar();
-  const n1 = noise3(pos.mul(0.021).sub(base.mul(U.time.mul(0.034))).add(vec3(0, U.time.mul(0.004), 0)));
-  const n2 = noise3(pos.mul(0.083).sub(base.mul(U.time.mul(0.11))));
+  const up = normalize(pos);
+  const base = cross(W.windAxis, up).toVar(), run = cross(W.windDrift, up).toVar();
+  const n1 = noise3(pos.mul(0.021).sub(run.mul(0.034)).add(vec3(0, U.time.mul(0.004), 0)));
+  const n2 = noise3(pos.mul(0.083).sub(run.mul(0.11)));
   const gust = smoothstep(0.42, 0.72, n1.r).mul(0.75).add(n2.r.sub(0.5).mul(0.7)).add(0.22).clamp(0, 1.3);
   const side = cross(up, base).mul(n2.a.sub(0.5).mul(1.1));
   return vec4(base.add(side).mul(gust).mul(U.wind), gust);

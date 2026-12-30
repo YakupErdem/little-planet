@@ -25,6 +25,8 @@ export class MowerPhysics {
   /** Called with impact speed (m/s) when hitting something, and with small values over bumps. */
   onBump: (strength: number) => void = () => {};
   engineOn = true;
+  /** Nobody in the seat: brake locked, wheels resting. */
+  parked = false;
   private acc = 0; private com = V(); private comp = [0, 0, 0, 0]; private pcomp = [0, 0, 0, 0];
   private f = V(); private tq = V(); private a = V(); private b = V(); private c = V(); private d = V(); private n = V(); private wf = V(); private wr = V(); private r = V(); private cv = V(); private q = new THREE.Quaternion();
   private hv = 0; private ph = 0; private pv = 0; private rv = 0; private lastV = V(); private jerk = 0;

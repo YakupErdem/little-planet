@@ -66,7 +66,7 @@ export const boulder = (v: number, lod: number) => rockGeometry(BOULDER[v]!, lod
 
 /** Weathered sandstone/granite with crustose lichen, moss where water lingers and a soil-stained foot. */
 export function rockMaterial(place: CoverPlacement): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 }); m.name = 'rock';
   m.positionNode = place.position;
   const aux = attribute('paux', 'vec4'), rnd = place.rand, size = rnd.w, up = TSL.normalize(TSL.positionWorld);
   const p = positionGeometry.mul(size).add(vec3(rnd.x.mul(3.1), rnd.y.mul(5.3), aux.z.mul(7))); // metres, decorrelated per stone

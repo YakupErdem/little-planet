@@ -46,7 +46,7 @@ export function buildHair(skin: THREE.BufferGeometry, side: 0 | 1, count: number
 
 export function createHairMaterial(root: readonly number[] = [0.06, 0.036, 0.021], tip: readonly number[] = [0.17, 0.112, 0.066], thick = 1): THREE.Material {
   const { attribute, positionLocal, normalLocal, modelViewMatrix, cameraProjectionMatrix, screenSize, vec3, vec4, float, mix, max, min, normalize, cross: tcross, varying, positionViewDirection, dot: tdot, transformNormalToView, modelWorldMatrixInverse, cameraPosition } = TSL;
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), a = attribute('aHair', 'vec4'), vHair = varying(a);
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), a = attribute('aHair', 'vec4'), vHair = varying(a); m.name = 'hair';
   const real = mix(float(0.000048 * thick), float(0.000012 * thick), a.y.mul(a.y)).mul(a.z.mul(0.5).add(0.75)); // half width, metres
   const dist = modelViewMatrix.mul(vec4(positionLocal, 1)).z.negate(), px = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)); // half a pixel in metres
   const width = max(real, px.mul(1.1)), cover = varying(min(real.div(width), 1));

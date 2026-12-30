@@ -21,8 +21,8 @@ export class CutMask {
   private a: THREE.RenderTarget; private b: THREE.RenderTarget; private quad: THREE.QuadMesh; private src: N;
   /** TextureNode; its value always points at the latest state. */
   readonly node: N;
-  private seg = Array.from({ length: 10 }, () => new THREE.Vector4());
-  private uSeg = uniformArray(this.seg); private uFwd = uniform(new THREE.Vector3()); private uCut = uniform(0); private uDecay = uniform(0);
+  private seg = Array.from({ length: 14 }, () => new THREE.Vector4());
+  private uSeg = uniformArray(this.seg); private uFwd = uniform(new THREE.Vector3()); private uCut = uniform(0); private uStep = uniform(new THREE.Vector3(0, 0, -1)); private uFoot = uniform(new THREE.Vector2()); private uDecay = uniform(0);
   private acc = 0; private first = true; private coarse = new Uint8Array(GRID * GRID);
   /** Uncut coverage under the deck this frame, 0..1, and total mown area in m^2. */
   fresh = 0; mownArea = 0;
@@ -39,7 +39,9 @@ export class CutMask {
       const cut = smoothstep(0.515, 0.455, dk).mul(this.uCut);
       let press: N = float(0);
       for (let i = 1; i <= 4; i++) press = max(press, smoothstep(i < 3 ? 0.1 : 0.13, i < 3 ? 0.055 : 0.085, segDist(i)));
-      const { t, b } = layBasis(dir), lay = vec2(dot(this.uFwd, t), dot(this.uFwd, b)).mul(0.5).add(0.5), k = max(cut, press);
+      // soles: heel to toe, broader at the ball
+      const foot = max(smoothstep(0.075, 0.035, segDist(5)).mul(this.uFoot.x), smoothstep(0.075, 0.035, segDist(6)).mul(this.uFoot.y)), fwd = mix(this.uFwd, this.uStep, foot.greaterThan(press)); press = max(press, foot);
+      const { t, b } = layBasis(dir), lay = vec2(dot(fwd, t), dot(fwd, b)).mul(0.5).add(0.5), k = max(cut, press);
       return vec4(max(old.r, cut), max(old.g.sub(this.uDecay), press), mix(old.ba, lay, k));
     })();
     mat.depthTest = mat.depthWrite = false;
@@ -52,7 +54,7 @@ export class CutMask {
   sample(dir: N): N { return this.node.sample(octUv(dir, CUT_SIZE)).level(0); }
 
   /** `points`: deck centre then the four tyre contacts, world space. */
-  update(renderer: THREE.WebGPURenderer, points: readonly THREE.Vector3[], fwd: THREE.Vector3, cutting: number, dt: number) {
+  update(renderer: THREE.WebGPURenderer, points: readonly THREE.Vector3[], fwd: THREE.Vector3, cutting: number, dt: number, feet?: { a: THREE.Vector3; b: THREE.Vector3; w: number; fwd: THREE.Vector3 }[]) {
     let moved = 0;
     for (let i = 0; i < 5; i++) {
       const p = points[i]!, s = this.seg[i * 2]!, e = this.seg[i * 2 + 1]!, l = PLANET_RADIUS / p.length();
@@ -63,7 +65,9 @@ export class CutMask {
     this.first = false; this.acc += dt;
     // share of fresh grass along the last ~0.3 m of travel (single frames only cross a new cell now and then)
     if (moved > 1e-4) { const k = Math.exp(-moved / 0.3); this.gain *= k; this.path = this.path * k + moved; } else this.fresh *= Math.exp(-dt * 6);
-    if (moved < 1e-5 && this.acc < 0.5 && !(cutting > 0.5 && this.uCut.value < 0.5)) return;
+    let tread = false; this.uFoot.value.set(0, 0);
+    if (feet) for (let i = 0; i < 2; i++) { const f = feet[i]!; if (f.w < 0.25) continue; tread = true; this.uFoot.value.setComponent(i, Math.min(1, f.w * 1.4)); this.uStep.value.copy(f.fwd); const s = this.seg[10 + i * 2]!, e = this.seg[11 + i * 2]!, la = PLANET_RADIUS / f.a.length(), lb = PLANET_RADIUS / f.b.length(); s.set(f.a.x * la, f.a.y * la, f.a.z * la, 0); e.set(f.b.x * lb, f.b.y * lb, f.b.z * lb, 0); }
+    if (!tread && moved < 1e-5 && this.acc < 0.5 && !(cutting > 0.5 && this.uCut.value < 0.5)) return;
     // a teleport (reset) must not draw a line across the world
     if (moved > 1.5) for (let i = 0; i < 5; i++) this.seg[i * 2]!.copy(this.seg[i * 2 + 1]!);
     this.uFwd.value.copy(fwd); this.uCut.value = cutting > 0.5 ? 1 : 0;

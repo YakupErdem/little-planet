@@ -18,6 +18,10 @@ import { gustAt } from '../core/wind.ts';
 import { TSL, type N } from '../core/tsl.ts';
 import type { CutMask } from './CutMask.ts';
 import { PATHS, SITES, type Site } from './layout.ts';
+import { W } from '../core/uniforms.ts';
+import type { Fx } from '../weather/Fx.ts';
+import { surfacePoints, dripPoints } from '../weather/places.ts';
+import { wetten, type WetKind } from '../weather/wetness.ts';
 
 type Mod = Record<string, (...a: never[]) => unknown>;
 type MowerAsset = Asset & { apply(s: MowerState, dt: number): void };
@@ -51,7 +55,7 @@ export class World {
     const seat = this.mower?.anchors?.chassis ?? this.mower?.object; if (seat) for (const a of [this.arms, this.driver]) if (a) seat.add(a.object);
 
     const farm = await get('../props/farmhouse/index.ts'), yard = await get('../props/yard/index.ts'), trees = await get('../flora/trees/index.ts'), life = await get('../life/index.ts');
-    const house = await make<Asset>('Opening the farmhouse', farm, 'createFarmhouse'); if (house) this.stand(house, SITES.house, 0, -0.02);
+    const house = await make<Asset>('Opening the farmhouse', farm, 'createFarmhouse'); if (house) { this.stand(house, SITES.house, 0, -0.02); house.object.updateMatrixWorld(true); (W.house.value as THREE.Matrix4).copy(house.object.matrixWorld).invert(); this.house = house; }
     const bike = await make<Asset>('Leaning the bicycle', yard, 'createBicycle'); if (bike && house?.anchors?.bikeWall) this.attach(bike, house.anchors.bikeWall, true);
     const cat = await make<Asset>('Leaving the cat asleep', life, 'createCat'); if (cat && house?.anchors?.catSpot) this.attach(cat, house.anchors.catSpot, false);
     for (const [label, name, site, off] of [['Hanging out the washing', 'createClothesline', SITES.clothesline, 0.35], ['Watering the garden', 'createGarden', SITES.garden, 1.2], ['Raising the flag', 'createMailbox', SITES.mailbox, 0.1], ['Setting down a bench', 'createBench', SITES.bench, 0.4], ['Splitting firewood', 'createWoodpile', SITES.woodpile, 0.5]] as const) {
@@ -64,7 +68,7 @@ export class World {
 
     const perches: V3[] = [];
     for (const [name, args, site] of [['createOak', [], SITES.oak], ['createAppleTree', [], SITES.apple], ['createBirch', [1], SITES.birchA], ['createBirch', [2], SITES.birchB], ['createBirch', [3], SITES.birchC], ['createPine', [1], SITES.pineA], ['createPine', [2], SITES.pineB], ['createPine', [3], SITES.pineC], ['createDeadTree', [], SITES.deadTree], ['createShrub', ['hawthorn', 1], SITES.thornA], ['createShrub', ['hawthorn', 2], SITES.thornB]] as const) {
-      const a = await make<Asset>(name === 'createOak' ? 'Growing the old oak' : 'Growing trees', trees, name, ...args); if (!a) continue; this.stand(a, site, 0.35, -0.03);
+      const a = await make<Asset>(name === 'createOak' ? 'Growing the old oak' : 'Growing trees', trees, name, ...args); if (!a) continue; this.stand(a, site, 0.35, -0.03); this.trees.push(a);
       for (const [k, o] of Object.entries(a.anchors ?? {})) if (k.startsWith('perch')) perches.push(o.getWorldPosition(this.v).toArray() as V3);
     }
     const cover = await make<Asset & { colliders?: WorldCollider[] }>('Scattering clover and daisies', await get('../flora/cover/GroundCover.ts'), 'createGroundCover', { density: this.q.cover, cutNode: (d: N) => TSL.smoothstep(0.35, 0.65, this.cut.sample(d).x) });
@@ -76,6 +80,20 @@ export class World {
       const a = await make<Asset>('Waking the bees', life, name, ...args); if (a) { this.scene.add(a.object); this.free.push(a); }
     }
     if (missing.length) console.info('world: not available yet:', [...new Set(missing)].join(', ')); progress('', 1);
+  }
+
+  private house: Asset | null = null; private trees: Asset[] = []; private none = new THREE.Matrix4();
+  get hullMatrix() { return (this.mower?.anchors?.chassis ?? this.mower?.object)?.matrixWorld ?? this.none; }
+  /** Teaches every material on the planet to get wet, and tells the rain where drops burst and drip. */
+  dressWeather(fx: Fx) {
+    const m = this.mower; if (m) { m.object.updateMatrixWorld(true); fx.setHull(surfacePoints(m.object, this.hullMatrix)); }
+    fx.setDrips(dripPoints(this.trees.map((t) => t.object), this.house?.object ?? null));
+    const dress = (o: THREE.Object3D | undefined, pick: (m: THREE.Material) => WetKind | null) => o?.traverse((x) => { const mm = (x as THREE.Mesh).material; for (const q of Array.isArray(mm) ? mm : mm ? [mm] : []) { const k = pick(q); if (k) wetten(q, k); } });
+    const body = (q: THREE.Material): WetKind | null => (q.name === 'skin' ? 'skin' : q.name === 'hair' || q.name === 'watch' ? null : 'cloth');
+    if (m) for (const a of [this.arms, this.driver]) dress(a?.object, body);
+    dress(m?.object, (q) => (q.name === 'vinyl' || q.name === 'matte' ? 'sealed' : 'sealed'));
+    for (const p of this.placed) dress(p.asset.object, (q) => ((q as THREE.Material & { translucencyNode?: unknown }).translucencyNode !== undefined ? 'leaf' : q.transparent ? null : q.name === 'metal' ? 'sealed' : 'porous'));
+    for (const a of this.free) dress(a.object, (q) => ((q as THREE.Material & { translucencyNode?: unknown }).translucencyNode !== undefined ? 'leaf' : q.name === 'rock' ? 'porous' : null));
   }
 
   /** Set an asset on the terrain. `foot` = footprint radius: it settles to the mean height below it so nothing hovers. */

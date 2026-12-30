@@ -41,7 +41,7 @@ function stoneMaterial() {
 
 /** w: 0 galvanised sheet, 1 black iron, 2 brass, 3 zinc gutter, 4 bare steel hoop. aux.y = extra rust. */
 function metalMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), rnd: N = aux.z, q: N = uv();
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), rnd: N = aux.z, q: N = uv(); m.name = 'metal';
   const a: N = noise3(vec3(q.x.mul(1.1), q.y.mul(0.5), rnd.mul(3.3))).toVar(), b: N = noise3(P.mul(7).add(rnd)).toVar(), str: N = noise3(vec3(q.x.mul(7), q.y.mul(0.35), rnd.mul(9.1))).toVar(), near: N = smoothstep(0.006, 0.0012, pixel());
   const iron: N = is(1), brass: N = is(2), zinc: N = is(3), hoop: N = is(4), galv: N = is(0);
   const rf: N = a.r.sub(0.5).mul(1.5).add(str.r.sub(0.5).mul(0.9)).add(b.r.sub(0.5).mul(0.5)).add(aux.y.mul(0.75)).add(rnd.sub(0.5).mul(0.35)).add(galv.mul(0.2)).add(hoop.mul(0.45)).sub(brass.mul(0.8)).sub(zinc.mul(0.22));

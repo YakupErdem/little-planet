@@ -3,7 +3,9 @@ import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { terrainHeight } from '../core/baked.ts';
-import { noise3, surfaceA, surfaceB } from '../core/shaderLib.ts';
+import { noise3, pondDepth, surfaceA, surfaceB } from '../core/shaderLib.ts';
+import { W } from '../core/uniforms.ts';
+import { openSky } from '../weather/wetness.ts';
 import type { CutMask } from './CutMask.ts';
 const { Fn, positionWorld, normalize, vec3, float, mix, smoothstep, clamp, max, min, abs, normalWorldGeometry, cameraPosition, transformNormalToView, floor } = TSL;
 
@@ -39,7 +41,9 @@ function groundMaterial(cut: CutMask): THREE.Material {
   const dir = normalize(positionWorld), A = surfaceA(dir).toVar('sA'), B = surfaceB(dir).toVar('sB'), C = cut.sample(dir).toVar('sC');
   const p = positionWorld, macro = noise3(p.mul(0.11)).toVar('nMacro'), mid = noise3(p.mul(0.9)).toVar('nMid'), fine = noise3(p.mul(4.3)).toVar('nFine'), grit = noise3(p.mul(17)).toVar('nGrit');
   const soil = smoothstep(0.28, 0.72, B.x.add(mid.r.sub(0.5).mul(0.5)).add(fine.a.sub(0.5).mul(0.35))).toVar('soilK');
-  const wet = A.w;
+  // rain soaks in unevenly; the banks of puddles stay dark and slick
+  const pond = pondDepth(dir).toVar('sPond'), rain = W.wetSoil.mul(openSky(p)).toVar('sRain'), bank = smoothstep(-0.05, 0.004, pond.add(mid.r.sub(0.5).mul(0.03))).mul(smoothstep(0.02, 0.2, W.puddle)).toVar('sBank');
+  const soak = max(smoothstep(mid.r.mul(0.7), mid.r.mul(0.7).add(0.35), rain.mul(1.12)), bank).toVar('sSoak'), wet = max(A.w, soak.mul(0.95));
   // embedded pebbles: worley cells, only where soil is exposed
   const peb = smoothstep(0.42, 0.22, fine.g.add(mid.b.mul(0.22))).mul(smoothstep(0.35, 0.7, mid.a.add(soil.mul(0.25)))).mul(soil).toVar('peb');
   m.colorNode = Fn(() => {
@@ -53,9 +57,9 @@ function groundMaterial(cut: CutMask): THREE.Material {
     const clip = mix(moss, vec3(0.135, 0.15, 0.05).mul(grit.r.mul(0.9).add(0.5)), C.x.mul(smoothstep(0.35, 0.65, fine.a.add(mid.r.sub(0.5)))).mul(0.65));
     const col = mix(clip, dirt, soil).toVar();
     col.assign(mix(col, stone, peb.mul(0.85)));
-    return col.mul(mix(float(1), 0.72, C.y.mul(0.8)));
+    col.mulAssign(mix(float(1), 0.62, soak.mul(soil.oneMinus().mul(0.6).add(0.12)))); return col.mul(mix(float(1), 0.72, C.y.mul(0.8)));
   })();
-  m.roughnessNode = clamp(mix(float(0.96), 0.62, soil.mul(smoothstep(0.55, 0.95, wet))).sub(peb.mul(0.2)).add(grit.b.sub(0.5).mul(0.15)), 0.35, 1);
+  m.roughnessNode = clamp(mix(float(0.96), 0.62, soil.mul(smoothstep(0.55, 0.95, wet))).sub(peb.mul(0.2)).add(grit.b.sub(0.5).mul(0.15)).sub(soak.mul(soil.mul(0.3).add(0.12))).sub(bank.mul(soil).mul(0.18)), 0.16, 1);
   // Direct occlusion between grass stems is handled by the blades; the soil under them only sees part of the sky.
   m.aoNode = mix(float(1), mix(0.26, 0.55, C.x), clamp(A.z.mul(A.y), 0, 1).mul(soil.oneMinus()));
   // Relief from real slopes in world space. Screen derivatives are constant over 2 x 2 pixels, which the upscaler would show as blocks.

@@ -20,7 +20,7 @@ export interface AgedMetalOptions {
   seed?: number;
 }
 export function createAgedMetal(o: AgedMetalOptions = {}): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial(), k = o.scale ?? 1, rust = o.rust ?? 0.5, zinc = o.zinc ?? 0;
+  const m = new THREE.MeshStandardNodeMaterial(), k = o.scale ?? 1, rust = o.rust ?? 0.5, zinc = o.zinc ?? 0; m.name = 'metal';
   const aux = attribute('aux', 'vec4'), tint = attribute('tint', 'vec3'), p = positionGeometry.add(vec3(aux.z.mul(3.1), aux.z.mul(1.7), o.seed ?? 0));
   const a: N = noise3(p.mul(2.1 / k)).toVar(), b: N = noise3(p.mul(9.5 / k)).toVar(); // ~12 cm / 2.5 cm features
   const up = dot(normalWorld, normalize(positionWorld));
