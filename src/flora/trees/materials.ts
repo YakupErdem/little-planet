@@ -51,17 +51,18 @@ function bark(rel: Relief, strength: number, shadeFn: (b: BarkIO) => { color: N;
   return m;
 }
 
-export const oakBark = once(() => bark(oakRelief(), 1.15, ({ h, m, r, sp, n1, n2, n3, up, shade }) => {
+export const oakBark = once(() => bark(oakRelief(), 0.95, ({ h, m, r, sp, n1, n2, n3, up, shade, p }) => {
   const thick = smoothstep(0.012, 0.09, r), crev = smoothstep(0.17, 0.42, h.add(n3.r.sub(0.5).mul(0.2)));
   const ridge = mix(vec3(0.062, 0.052, 0.042), vec3(0.16, 0.15, 0.133), clamp(m.mul(1.15).add(n2.r.mul(0.5)).sub(0.32), 0, 1));
   const old = mix(mix(vec3(0.075, 0.062, 0.049), vec3(0.03, 0.023, 0.017), smoothstep(0.06, 0.2, r)).mul(m.mul(1.3).add(0.4)), ridge, crev);
   const young = mix(vec3(0.105, 0.085, 0.062), vec3(0.165, 0.155, 0.125), n2.r);
   let c: N = mix(young, old, thick);
   // algae film on the damp side, crustose lichen on ridges, cushion moss where water sits
+  c = c.mul(mix(vec3(0.72, 0.68, 0.62), vec3(1.25, 1.22, 1.15), smoothstep(0.32, 0.68, n1.b.mul(0.55).add(n2.r.mul(0.45))))); // no two square metres of an old trunk have the same grey
   c = mix(c, vec3(0.085, 0.1, 0.045), shade.mul(smoothstep(0.38, 0.62, n1.r)).mul(0.55).mul(thick));
   const lichen = smoothstep(0.62, 0.7, n2.b.mul(0.6).add(n1.a.mul(0.4)).add(shade.mul(0.05))).mul(crev).mul(smoothstep(0.42, 0.62, m));
   c = mix(c, mix(vec3(0.23, 0.26, 0.185), vec3(0.32, 0.325, 0.27), n2.a), lichen.mul(0.6));
-  const mossy = smoothstep(0.52, 0.66, n1.r.mul(0.55).add(n2.r.mul(0.25)).add(shade.mul(0.13)).add(clamp(up, 0, 1).mul(0.16)).sub(h.mul(0.06))).mul(smoothstep(0.03, 0.12, r));
+  const mossy = smoothstep(0.52, 0.66, n1.r.mul(0.55).add(n2.r.mul(0.25)).add(shade.mul(0.13)).add(clamp(up, 0, 1).mul(0.16)).add(smoothstep(0.9, 0, p.y).mul(0.12)).sub(h.mul(0.06))).mul(smoothstep(0.03, 0.12, r));
   c = mix(c, mix(vec3(0.032, 0.05, 0.012), vec3(0.085, 0.12, 0.03), n2.b), mossy.mul(0.8).mul(m.mul(0.5).add(0.6)));
   // sp > .5 exposed heartwood or rope-polished patch
   c = mix(c, mix(vec3(0.17, 0.125, 0.08), vec3(0.31, 0.25, 0.175), m), smoothstep(0.4, 0.75, sp));

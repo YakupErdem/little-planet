@@ -12,7 +12,7 @@ const { attribute, uv, positionGeometry, positionLocal, positionWorld, normalWor
 const TAU = Math.PI * 2;
 const once = <T>(f: () => T) => { let v: T | undefined; return () => (v ??= f()); };
 /** `U.time` as it was one rendered frame ago, whatever the frame rate. */
-const prevTime: N = (() => { let frame = -1, cur = 0, prev = 0; return TSL.uniform(0).onRenderUpdate(() => { if (U.frame.value !== frame) { frame = U.frame.value; prev = cur || U.time.value; cur = U.time.value; } return prev; }); })();
+export const prevTime: N = (() => { let frame = -1, cur = 0, prev = 0; return TSL.uniform(0).onRenderUpdate(() => { if (U.frame.value !== frame) { frame = U.frame.value; prev = cur || U.time.value; cur = U.time.value; } return prev; }); })();
 export const steel = once(() => createAgedMetal({ base: [0.5, 0.485, 0.46], rust: 0.46, paint: 'vertex', roughness: 0.46, scale: 0.8 }));
 export const galvanised = once(() => createAgedMetal({ base: [0.5, 0.51, 0.52], rust: 0.1, zinc: 1, roughness: 0.5, scale: 1.1 }));
 
@@ -38,13 +38,13 @@ export const foliage = once(() => {
   const lat: N = abs(fract(v.mul(6.5).sub(u.mul(0.95)).add(aux.z.mul(3))).sub(0.5)).mul(2), rib: N = max(smoothstep(0.13, 0.03, u), smoothstep(0.24, 0.04, lat).mul(smoothstep(1, 0.5, u)).mul(0.6)).mul(stem.oneMinus()).toVar();
   let c: N = t.mul(a.r.sub(0.5).mul(0.8).add(1)).mul(b.r.sub(0.5).mul(0.35).add(1));
   c = mix(c, c.mul(1.35).add(vec3(0.022, 0.03, 0.008)), rib);
-  const yel: N = smoothstep(0.62, 0.38, a.a.mul(0.55).add(u.oneMinus().mul(0.2)).add(0.42).sub(aux.x.mul(0.75)).add(rib.mul(0.08))).mul(smoothstep(0, 0.08, aux.x));
+  const yel: N = smoothstep(0.62, 0.38, a.a.mul(0.55).add(u.oneMinus().mul(0.2)).add(0.42).sub(aux.x.mul(0.75)).add(rib.mul(0.08))).mul(smoothstep(0, 0.08, aux.x)); c = c.mul(smoothstep(0.75, 1, u).mul(-0.22).add(1)).mul(a.b.sub(0.5).mul(0.9).add(1));
   c = mix(c, vec3(0.3, 0.235, 0.05).mul(b.r.mul(0.5).add(0.75)), yel.mul(0.85));
   const brown: N = smoothstep(0.6, 0.72, b.r.mul(0.45).add(a.r.mul(0.35)).add(u.mul(0.12)).add(aux.y.mul(0.5)).sub(0.05)).mul(smoothstep(0, 0.1, aux.y)); c = mix(c, vec3(0.12, 0.07, 0.03), brown.mul(0.85));
   m.colorNode = c; m.translucencyNode = c.mul(vec3(1.05, 1.45, 0.45)).mul(mix(float(0.75), float(0.12), max(stem, brown)));
-  m.roughnessNode = clamp(b.r.sub(0.5).mul(0.3).add(0.5).add(yel.mul(0.2)), 0.25, 1); m.specularStrengthNode = float(0.75);
-  m.normalNode = bumpNormal(b.r.mul(0.0006).sub(rib.mul(0.0009)));
-  const w: N = windAt(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz), sway = (t: N): N => positionLocal.add(modelWorldMatrixInverse.mul(vec4(w.xyz.mul(sin(t.mul(5.2).add(aux.z.mul(19)).add(positionLocal.x.mul(7))).mul(0.3).add(0.55)), 0)).xyz.mul(aux.w));
+  m.roughnessNode = clamp(b.r.sub(0.5).mul(0.4).add(0.62).add(yel.mul(0.2)), 0.35, 1); m.specularStrengthNode = float(0.42);
+  m.normalNode = bumpNormal(b.r.mul(0.0008).add(a.r.mul(0.0035)).sub(rib.mul(0.0014)));
+  const w: N = TSL.varying(windAt(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz)), sway = (t: N): N => positionGeometry.add(modelWorldMatrixInverse.mul(vec4(w.xyz.mul(sin(t.mul(5.2).add(aux.z.mul(19)).add(positionGeometry.x.mul(7))).mul(0.3).add(0.55)), 0)).xyz.mul(aux.w));
   const now: N = sway(U.time), world = (q: N): N => TSL.varying(modelWorldMatrix.mul(vec4(q, 1)).xyz);
   m.positionNode = now; m.mrtNode = TSL.mrt({ velocity: worldVelocity(world(now), world(sway(prevTime))) });
   return m;

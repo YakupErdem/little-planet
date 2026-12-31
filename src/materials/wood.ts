@@ -81,21 +81,23 @@ export function createWoodMaterial(opts: WoodOptions): THREE.MeshStandardNodeMat
     let base: N = vec3(...paint);
     altPaints.forEach((c, i) => { base = select(wSel.greaterThan(i + 0.5), vec3(...c), base); });
     // what makes paint let go: sun, splash, arrises, open checks, end grain, and boards that were poorly primed
-    const thr: N = f.r.sub(0.5).mul(1.15).add(g1.r.sub(0.5).mul(0.24)).add(g1.b.sub(0.5).mul(0.1).mul(mid)).add(broad.r.sub(0.5).mul(1.9)).add(0.5)
+    // two sizes of loss: sheets that lifted off, and the small chips and slivers that surround them
+    const chip: N = noise3(vec3(x.mul(15).add(g1.r.mul(0.1)), y.mul(5.2), z0.add(0.19))).toVar(), nick: N = noise3(vec3(x.mul(41), y.mul(13), z0.add(0.83))).toVar();
+    const thr: N = f.r.sub(0.5).mul(1.05).add(chip.r.sub(0.5).mul(0.85)).add(nick.r.sub(0.5).mul(0.3).mul(mid)).add(g1.r.sub(0.5).mul(0.42)).add(g1.b.sub(0.5).mul(0.16).mul(mid)).add(broad.r.sub(0.5).mul(1.35)).add(0.5)
       .add(edge.mul(0.3)).add(loss.mul(1.3)).add(rnd.sub(0.5).mul(0.24)).add(crack.mul(0.1)).add(knot.mul(0.14)).add(smoothstep(0.3, 0.9, up).mul(0.28)).add(smoothstep(0.75, 0.1, h).mul(0.2));
     const pf: N = float(paintLeft).sub(thr).toVar(), aa: N = fx.mul(3.5).add(0.012);
     const mask: N = smoothstep(aa.negate(), aa, pf).toVar();
-    const curl: N = smoothstep(0.13, 0.015, pf).mul(mask).mul(mid).toVar(), under: N = smoothstep(-0.11, 0.0, pf).mul(mask.oneMinus()).mul(mid);
+    const curl: N = smoothstep(0.07, 0.01, pf).mul(mask).mul(mid).toVar(), under: N = smoothstep(-0.055, 0.0, pf).mul(mask.oneMinus()).mul(mid);
     // alligatoring: short cracks across the grain, long ones along it
     const allig: N = max(smoothstep(0.62, 0.74, f.g), smoothstep(0.045, 0.015, abs(g1.a.sub(0.5))).mul(smoothstep(0.45, 0.6, f.a))).mul(fine).mul(smoothstep(0.5, 0.1, pf)).toVar();
-    let pc: N = base.mul(f.a.sub(0.5).mul(0.16).add(1)).mul(rnd.sub(0.5).mul(0.1).add(1)).mul(late.mul(-0.05).add(1.02));
+    let pc: N = base.mul(f.a.sub(0.5).mul(0.16).add(1)).mul(rnd.sub(0.5).mul(0.2).add(1)).mul(late.mul(-0.08).add(1.03)).mul(chip.b.sub(0.5).mul(0.13).add(1)).mul(nick.a.sub(0.5).mul(0.09).mul(mid).add(1));
     // thin, chalked paint lets the grey through before it flakes
-    pc = mix(pc, wood.mul(0.5).add(base.mul(0.5)), smoothstep(0.34, 0.0, pf).mul(0.5));
+    pc = mix(pc, wood.mul(0.5).add(base.mul(0.5)), smoothstep(0.3, 0.0, pf).mul(0.6).mul(g1.r.add(0.45).min(1)));
     const grime: N = clamp(smoothstep(0.52, 0.78, run.r).mul(0.34).add(dirt.mul(0.75)).add(damp.mul(0.5)).add(smoothstep(0.5, 0.75, broad.a).mul(0.12)), 0, 0.85);
-    pc = pc.mul(mix(vec3(1), vec3(0.52, 0.47, 0.38), grime)).mul(allig.mul(-0.45).add(1)).mul(curl.mul(0.07).add(1));
-    col = mix(wood.mul(under.mul(-0.35).add(1)), pc, mask);
+    pc = pc.mul(mix(vec3(1), vec3(0.52, 0.47, 0.38), grime)).mul(allig.mul(-0.45).add(1)).mul(curl.mul(0.16).add(1));
+    col = mix(wood.mul(under.mul(-0.55).add(1)), pc, mask);
     rough = mix(rough, f.a.mul(0.22).add(0.52).add(grime.mul(0.15)), mask);
-    height = mix(height, height.mul(0.13).add(0.0007), mask).add(curl.mul(0.00045)).sub(allig.mul(0.0005));
+    height = mix(height, height.mul(0.13).add(0.0009), mask).add(curl.mul(0.0008)).sub(allig.mul(0.0005));
   }
 
   if (nails) {

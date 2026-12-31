@@ -6,6 +6,8 @@ import { bumpNormal, hash11, noise3, windAt } from '../../core/shaderLib.ts';
 import { createWoodMaterial } from '../../materials/wood.ts';
 import { FoliageMaterial } from '../../materials/FoliageMaterial.ts';
 import type { MatKey } from './parts.ts';
+import { worldVelocity } from '../../core/velocity.ts';
+import { prevTime } from '../yard/materials.ts';
 const { uv, attribute, float, vec2, vec3, mix, smoothstep, abs, sin, exp, clamp, dot, max, fwidth, select, positionLocal, normalLocal, normalWorldGeometry, normalView, positionViewDirection, uniform, floor, fract, length } = TSL;
 
 const aux: N = attribute('aux', 'vec4'), tintA: N = attribute('tint', 'vec3'), P: N = positionLocal;
@@ -64,7 +66,7 @@ function glassMaterial() {
   const fres: N = float(1).sub(abs(dot(normalView, positionViewDirection))).pow(5).toVar();
   const n: N = noise3(vec3(q.x.mul(0.9), q.y.mul(0.35), rnd.mul(7.3))).toVar(), d: N = noise3(vec3(q.mul(2.3), rnd.mul(3.3))).toVar();
   // dust gathers along the putty line, uv is centred per pane in aux.xy space
-  const film: N = clamp(smoothstep(0.55, 1, max(abs(aux.x), abs(aux.y))).mul(0.3).add(smoothstep(0.45, 0.8, d.r).mul(0.13)).add(0.035), 0, 1);
+  const streak: N = noise3(vec3(q.x.mul(9), q.y.mul(0.5), rnd.mul(5.1))).r, film: N = clamp(smoothstep(0.5, 1, max(abs(aux.x), abs(aux.y))).pow(1.5).mul(0.42).add(smoothstep(0.42, 0.8, d.r).mul(0.17)).add(smoothstep(0.5, 0.72, streak).mul(0.14)).add(0.03), 0, 1);
   const cell: N = fract(q.mul(700)).sub(0.5), wire: N = smoothstep(0.24, 0.36, max(abs(cell.x), abs(cell.y))), far: N = smoothstep(0.0004, 0.0012, fwidth(q.x)), mesh: N = mix(wire.mul(0.95), float(0.56), far);
   m.colorNode = mix(mix(mix(vec3(0.02, 0.026, 0.024), vec3(0.2, 0.19, 0.165), film), vec3(0.055, 0.055, 0.05), screen), vec3(0.012, 0.016, 0.01), water);
   m.opacityNode = clamp(mix(mix(film.mul(0.75).add(0.24).add(fres.mul(0.8)), mesh, screen), float(0.93), water), 0, 1);
@@ -103,13 +105,14 @@ function softMaterial() {
 }
 
 function leafMaterial() {
-  const m = new FoliageMaterial(), q: N = uv(), n: N = noise3(P.mul(3)).toVar();
+  const m = new FoliageMaterial(), q: N = uv(), n: N = noise3(TSL.positionGeometry.mul(3)).toVar();
   const vein: N = smoothstep(0.06, 0.015, abs(q.x)).add(smoothstep(0.1, 0.02, abs(fract(q.y.mul(5).sub(abs(q.x).mul(2.2))).sub(0.5))).mul(0.4)).clamp(0, 1);
   const c: N = tintA.mul(n.r.sub(0.5).mul(0.7).add(1)).mul(vein.mul(0.22).add(0.95)).toVar();
   m.colorNode = c; m.translucencyNode = c.mul(vec3(1.25, 1.35, 0.5)).mul(vein.mul(-0.4).add(1)); m.roughnessNode = float(0.5); m.specularStrengthNode = float(0.7);
   // aux.x: how freely this leaf moves
-  const wd: N = windAt(TSL.positionWorld).toVar();
-  m.positionNode = P.add(vec3(0.35, 0.5, 0.8).mul(sin(U.time.mul(5.1).add(aux.z.mul(40)).add(P.x.mul(6))).mul(wd.w).mul(aux.x).mul(0.006)));
+  const wd: N = TSL.varying(windAt(TSL.modelWorldMatrix.mul(TSL.vec4(TSL.positionGeometry, 1)).xyz));
+  const G: N = TSL.positionGeometry, at = (t: N): N => G.add(vec3(0.35, 0.5, 0.8).mul(sin(t.mul(5.1).add(aux.z.mul(40)).add(G.x.mul(6))).mul(wd.w).mul(aux.x).mul(0.006))), world = (v: N): N => TSL.varying(TSL.modelWorldMatrix.mul(TSL.vec4(v, 1)).xyz);
+  m.positionNode = at(U.time); m.mrtNode = TSL.mrt({ velocity: worldVelocity(world(at(U.time)), world(at(prevTime))) });
   return m;
 }
 
