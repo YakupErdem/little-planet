@@ -1,10 +1,12 @@
 /** Washed-out chambray: blue warp, white weft, slubs, faded crests, stitched hem, yard dirt. */
 import * as THREE from 'three/webgpu';
 import { TSL } from '../../core/tsl.ts';
+import { liveSleeve } from './live.ts';
 import { bumpNormal, noise3 } from '../../core/shaderLib.ts';
-export function createClothMaterial(): THREE.Material {
+export function createClothMaterial(live = false): THREE.Material {
   const { attribute, uv, vec2, vec3, float, mix, smoothstep, positionGeometry, positionView, max, abs, sin, fract, normalView, positionViewDirection, step } = TSL;
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), u = uv(), p = positionGeometry, a = attribute('aCloth', 'vec4'), ao = a.x, wear = a.y, hem = a.z.mul(60), layer = a.w;
+  if (live) m.positionNode = liveSleeve();
   const px = max(u.dFdx().length(), u.dFdy().length()), T = 0.00042, fade = smoothstep(T * 0.9, T * 0.25, px), w = u.div(T);
   const over = step(0.5, fract(w.x.floor().add(w.y.floor()).mul(0.5))), prof = mix(sin(fract(w.x).mul(Math.PI)), sin(fract(w.y).mul(Math.PI)), over); // plain weave
   const slubX = noise3(vec3(u.x.mul(46), u.y.mul(1.6), 0.31)).a, slubY = noise3(vec3(u.x.mul(1.6), u.y.mul(46), 0.77)).a, n = noise3(p.mul(4.1)), f = noise3(p.mul(21));

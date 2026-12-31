@@ -1,6 +1,7 @@
 /** Skin and nails. One material: tone, veins, sun tan, creases, pores, oily sheen and a cheap subsurface term. */
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../../core/tsl.ts';
+import { ARM, liveSkin } from './live.ts';
 import { bumpNormal, noise3 } from '../../core/shaderLib.ts';
 const { attribute, float, vec3, mix, smoothstep, positionGeometry, normalView, normalViewGeometry, positionView, diffuseColor, clamp, max, sin, abs, pow } = TSL;
 
@@ -21,8 +22,8 @@ class SkinMaterial extends THREE.MeshStandardNodeMaterial {
   override setupLightingModel(): N { return new SkinLightingModel(this.nail); }
 }
 
-export function createSkinMaterial(): THREE.Material {
-  const m = new SkinMaterial(), p = positionGeometry, col = attribute('aCol', 'vec4'), inf = attribute('aInf', 'vec4'), na = attribute('aNail', 'vec4'); m.name = 'skin';
+export function createSkinMaterial(live = false): THREE.Material {
+  const m = new SkinMaterial(), p = positionGeometry, col = attribute('aCol', 'vec4'), inf = attribute('aInf', 'vec4'), na = attribute('aNail', 'vec4'); m.name = 'skin'; if (live) m.positionNode = liveSkin();
   const ao = col.x, red = col.y, tan = col.z, dirt = col.w, creaseMm = inf.x.sub(0.5).mul(24), creaseW = inf.y, palmar = inf.z, vein = inf.w, isNail = smoothstep(0.5, 0.6, na.x), isEye = smoothstep(0.2, 0.24, na.x).mul(isNail.oneMinus()), beard = na.w;
   // fine detail fades out before it can alias
   const px = max(positionView.dFdx().length(), positionView.dFdy().length()), fade = (size: number) => smoothstep(size * 0.55, size * 0.2, px);
@@ -34,7 +35,7 @@ export function createSkinMaterial(): THREE.Material {
   c = mix(c, c.mul(vec3(1.07, 0.77, 0.73)), clamp(red.mul(0.9).add(n2.r.sub(0.5).mul(0.9)), 0, 1).mul(0.8)); // blood
   c = mix(c, c.mul(vec3(1.05, 1.02, 0.86)), smoothstep(0.5, 0.75, n1.a).mul(0.6)); // sallow patches
   c = c.mul(n2.b.sub(0.5).mul(0.22).add(n3.r.sub(0.5).mul(0.24)).add(1));
-  c = mix(c, vec3(0.27, 0.205, 0.165), vein.mul(0.36)); // blue shows through as desaturated, slightly green
+  c = mix(c, vec3(0.27, 0.205, 0.165), vein.mul(live ? ARM.tense.mul(0.3).add(0.32) : 0.36)); // blue shows through as desaturated, slightly green
   const spots = smoothstep(0.155, 0.075, noise3(p.mul(vec3(9.3, 10.1, 8.7)).add(0.37)).g.add(n3.r.sub(0.5).mul(0.12))).mul(tan).mul(palmar.oneMinus());
   const freckle = smoothstep(0.2, 0.1, noise3(p.mul(27)).g.add(n2.r.sub(0.5).mul(0.35))).mul(tan).mul(palmar.oneMinus());
   c = c.mul(mix(vec3(1), vec3(0.72, 0.6, 0.52), clamp(spots.mul(0.75).add(freckle.mul(0.4)), 0, 0.8)));

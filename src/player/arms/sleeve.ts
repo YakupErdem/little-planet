@@ -57,7 +57,7 @@ export function buildSleeve(profile: Float32Array, side: 0 | 1): THREE.BufferGeo
       const s = row.s + cuff * (3.4 * Math.sin(a + 0.9 + sd) + 1.9 * perlin(Math.cos(a) * 1.7 + sd, Math.sin(a) * 1.7, 4) + (row.layer === 1 ? 2.2 * Math.sin(a * 1 + 2.4) : 0)), f = centre(s), r = row.r(a, s), A = ant(f.t);
       let p = add(add(f.c, lat, Math.cos(a) * r), A, Math.sin(a) * r);
       if (row.layer === 0 && s < 34 && s > -40) { const deep = Math.max(0, Math.sin(a)); p = add(p, add(axis, up, -1), 0 * deep); }
-      const k = i * W + j; pos.set([p[0] * 1e-3, p[1] * 1e-3, p[2] * 1e-3 * m], k * 3); uv.set([(j / NA) * 0.36, 0], k * 2);
+      const k = i * W + j; pos.set([p[0] * 1e-3, p[1] * 1e-3, p[2] * 1e-3 * m], k * 3); uv.set([(j / NA) * 0.36 + side * 10, 0], k * 2);
       cl.set([row.ao, Math.min(1, row.edge ?? 0), Math.min(1, Math.max(0, row.hem / 60)), row.layer / 2], k * 4);
       if (prev[j]) step += Math.hypot(...sub(p, prev[j]!)); prev[j] = p;
       // weights: forearm twist bones, a half-angle bone at the elbow, upper arm

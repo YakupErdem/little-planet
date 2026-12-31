@@ -13,6 +13,7 @@ import { cycle, draw, FREE, INSPECT, reload, type InspectName } from './clips.ts
 import { blankGrip, bestPole, wrist, grips, mixGrip, place, type Grip } from './hold.ts';
 import type { GripName } from './gripData.ts';
 import type { Rifle } from './index.ts';
+import { ARM } from '../player/arms/live.ts';
 import { RU } from './materials.ts';
 import { Sway, SwayQ, SwayV, Track, type Clip, type T3 } from './motion.ts';
 import { MUZZLE, OCULAR, PORT, SCOPE_Y } from './shape.ts';
@@ -102,6 +103,7 @@ export class Weapon {
     r.object.visible = w.mode !== 'exit' || w.climb > 0.5; if (w.mode === 'enter' && w.climb < 0.8) r.object.visible = false;
     if (!w.onFoot && this.out > 0 && this.act !== 'stow') this.stow();
     const h = Math.max(1e-4, dt); if (dt > 0) this.advance(dt);
+    { const t = this.out <= 0 ? 0.2 : 0.34 + 0.3 * this.aim + 0.5 * Math.exp(-this.firedT * 3) + (this.act === 'cycle' || this.act === 'reload' || this.act === 'draw' ? 0.28 : 0) + 0.22 * this.kRun.x; ARM.tense.value = (ARM.tense.value as number) + (Math.min(1, t) - (ARM.tense.value as number)) * (1 - Math.exp(-h * 9)); }
     // ---- weights ----
     const inHand = this.act !== 'draw' && this.act !== 'stow' && this.out > 0, still = this.act === 'none' || this.act === 'cycle';
     const run = inHand && this.act !== 'reload' && this.act !== 'inspect' ? w.runK01 : 0; this.kRun.to(run * (1 - this.kAim.x), 9, 0.85, h); this.kLow.to(inHand && this.lowered && still ? 1 : 0, 7.5, 0.85, h); this.kCrouch.to(w.crouch01, 8, 0.9, h); this.kClose.to(inHand && still && this.blockedAhead() ? 1 : 0, 9, 0.85, h);
