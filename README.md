@@ -7,7 +7,7 @@ Tarayıcıda çalışan, 44 metrelik minik bir gezegen: kırmızı bir çim trak
 ![Little Planet](docs/kapak.jpg)
 
 ## Atış sahası nerede?
-Başlangıçta karşındaki eve doğru sür ve evin solundan geç. Arkadaki odun yığınından çıkan patikayı dümdüz izle, tepeyi aşınca "Hollowmere Range" tabelalı ahşap sundurmayı görürsün. Başlangıca uzaklığı yaklaşık 42 metre.
+Başlangıçta karşındaki eve doğru sür ve evin solundan geç. Arkadaki odun yığınından çıkan patikayı dümdüz izle, lastik salıncaklı büyük ağaç sağında kalsın. Solda, tepenin ardından ahşap bir sundurmanın çatısı görünür: atış sahası orası. Başlangıca uzaklığı yaklaşık 42 metre.
 
 ## Tuşlar
 | Tuş | İş |
