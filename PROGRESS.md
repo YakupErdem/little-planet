@@ -31,7 +31,7 @@ M1 Pro, 1920x1080, Chrome, sync off, 3 s samples: High 61 driving dry, 61 on foo
 ## Phase 3: the rifle and the range (tag `before-rifle` marks the state before)
 - `src/rifle/`: a fictional sporting rifle, modelled as distance fields, baked by `node src/rifle/bake.ts` to `public/baked/rifle.bin` (176k triangles). Engraving, walnut, wear and water are procedural. `clips.ts` holds the five inspections, draw, reload and bolt; `Weapon.ts` is the state machine and the body behind it; `solveGrips.ts` finds finger poses that touch the surface.
 - `src/range/`: Hollowmere Range, one skinned mesh of 115 bones, 25 targets, 5 games. Follow the trail behind the woodpile. Best scores live in local storage.
-- `src/rifle/ShotFx.ts`: flash, smoke, sparks, chips, cases. `src/audio/worklet/rifle.js`: all sounds of hands, steel, shots, echoes and targets.
+- `src/rifle/ShotFx.ts`: flash, smoke, sparks, chips, cases. sounds: see phase 5.
 - `src/player/arms/live.ts`: muscles harden, veins rise, sleeves follow late.
 - Keys: 1 rifle, left button shoot, right button aim, R reload, G look it over (hold to turn it with the mouse), B lower, M games, Backspace rights the mower (was R).
 - A shot toward the cat is refused. Birds take fright and come back within a minute.
@@ -58,7 +58,7 @@ M1 Pro, 1920x1080, Chrome, sync off, 3 s samples: High 61 driving dry, 61 on foo
 All controls on WebGPU and WebGL2; reset at 99 places (none tipped over; 1 of 99 missed the strict slope or wheel-contact limit); full lap with the first strip still visible.
 
 ## Not tested
-Rifle sounds were checked by level only, not by ear. Speed at the range on an idle machine: measured only while the graphics chip was shared, where the new build ran as fast as the old one (17 and 17 fps in Safari's engine, 38 and 37 in Chrome).
+Speed at the range on an idle machine: measured only while the graphics chip was shared, where the new build ran as fast as the old one (17 and 17 fps in Safari's engine, 38 and 37 in Chrome).
 Nobody has judged the sound by ear. Sound in Safari during rain and on foot. Birds and insects coming back after rain was checked in code only. Firefox, Windows, phones. Long sessions.
 
 ## Known faults
@@ -80,3 +80,13 @@ Nobody has judged the sound by ear. Sound in Safari during rain and on foot. Bir
 
 ## Visual refinement (6 passes)
 Faults, state and passes: docs/REFINEMENT.md. Cost, back to back on High 1080p with the graphics chip shared: about 62 fps before, 51 to 57 after. Medium measured 71 before the last cloth changes. Checked after the last change: controls (WebGPU, WebGL2), range games, start in the WebKit engine. Walking and acceptance tests ran just before the final bonnet, washing and birch edits.
+
+## Phase 5: hands, shot effects, sound (tag `before-hands` marks the state before)
+- Hands on the rifle are their own meshes, modelled in their grip: `tools/hands.sh <out>` bakes `public/baked/hand-fore.bin` and `hand-hold.bin` and photographs them. Any change of the `fore` or `hold` grip in `src/rifle/gripData` needs a new bake. The wheel keeps the old pair (`arms.bin`); `Arms.holding()` swaps them.
+- `src/player/arms/skin.ts`: light through thin flesh, flush, sweat, rain film and drops (`src/core/drops.ts`, shared with the rifle).
+- `src/rifle/layers.ts`: drift, carry and recoil as separate springs. `src/rifle/ShotFx.ts`: torn flash, smoke, plumes per surface, grass blast; heat shimmer in the pipeline.
+- Sound: every sound is an ElevenLabs Sound Effects v3 take, stored in `public/audio` (29 files, 7.7 MB), nothing is fetched while playing. Prompts: `tools/audio/library.mjs`. Cutting and levels: `tools/audio/master.py`. Player: `src/audio/{bank,mixer,index}.ts`.
+- The takes in the project were made through the connected ElevenLabs account, not by `tools/audio/generate.mjs`. That script has never been run against the real service. To use it: put `ELEVENLABS_API_KEY=...` in `.env` (ignored by git), then `node --env-file=.env tools/audio/generate.mjs --estimate`, then without `--estimate`, then `python3 tools/audio/master.py`. Raw takes lie in `audio-raw` (not in git).
+- Crow and owl have 2 variations instead of 3.
+
+Checked 31 Dec 2026 on the final build: controls (WebGPU, WebGL2), games, walking, acceptance, load in Chrome 7 of 7 and in Safari's engine (26 s, no errors, sound running). Speed with the rifle, High 1080p, back to back, graphics chip shared: old 47 to 52, new 47 to 49; Safari's engine 41 at 960x600. Nobody has judged the sound by ear.
