@@ -24,7 +24,7 @@ const defs: Def[] = [
   { name: 'furniture', group: 'body', finish: FINISH.steel, f: S.furniture, lo: [-15, -137, -324], hi: [15, 6, 268], h: 0.4, tris: 5000, many: true },
   { name: 'tube', group: 'body', finish: FINISH.scope, f: S.tube, lo: [-26, 21, -217], hi: [26, 73, 108], h: 0.55, tris: 20000 },
   { name: 'turrets', group: 'body', finish: FINISH.scope, f: S.turrets, lo: [-13, 34, -68], hi: [35, 82, -42], h: 0.4, tris: 9000, many: true },
-  { name: 'eyecup', group: 'body', finish: FINISH.rubber, f: S.eyecup, lo: [-24, 23, 101], hi: [24, 71, 120], h: 0.5, tris: 5000 },
+  { name: 'eyecup', group: 'body', finish: FINISH.rubber, f: S.eyecup, lo: [-24, 23, 101], hi: [24, 71, 120], h: 0.5, tris: 15000 },
   { name: 'mounts', group: 'body', finish: FINISH.steel, f: S.mounts, lo: [-24, 11, -122], hi: [24, 67, 8], h: 0.45, tris: 11000, many: true },
   { name: 'screws', group: 'body', finish: FINISH.brass, f: (x, y, z) => { let d = 1e9; for (const s of screws) if (Math.abs(x - s.p[0]) + Math.abs(y - s.p[1]) + Math.abs(z - s.p[2]) < 14) d = Math.min(d, s.f(x, y, z)); return d === 1e9 ? 6 : d; }, lo: [-22, -52, -122], hi: [22, 58, 60], h: 0.22, tris: 9000, many: true },
   { name: 'magazine', group: 'magazine', finish: FINISH.steel, f: S.magazine, lo: [-15, -52, -113], hi: [15, 0, -41], h: 0.5, tris: 5000 },

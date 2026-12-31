@@ -1,0 +1,17 @@
+/** One browser, many moments: runs each script in turn and photographs the result.   node tools/poses.mjs <out> "js" "js" ... [--at 24.7,115.8,0] [--sun golden] [--weather clear,0] [--size 960x540] [--cols 3] [--webgl] [--ui]
+ * In the scripts: a app, W walker, G weapon, R range, step(n), key(code, down), shot() for an extra picture. */
+import { chromium } from 'playwright'; import { execFileSync } from 'node:child_process';
+const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf('--' + n); return i < 0 ? d : argv.splice(i, 2)[1]; }, flag = (n) => { const i = argv.indexOf('--' + n); if (i < 0) return false; argv.splice(i, 1); return true; };
+const ui = flag('ui'), webgl = flag('webgl'), at = opt('at', '30,60,20'), sun = opt('sun', ''), weather = opt('weather', ''), [w, h] = opt('size', '960x540').split('x').map(Number), cols = +opt('cols', 3), q = opt('q', 'high'), [out, ...jobs] = argv;
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] }), page = await b.newPage({ viewport: { width: w, height: h } }), errs = new Map(), files = []; let code = 0;
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') { const s = m.text().slice(0, 400); errs.set(s, (errs.get(s) ?? 0) + 1); } }); page.on('pageerror', (e) => errs.set('PAGEERROR ' + String(e.stack ?? e).slice(0, 600), 1));
+const shoot = async () => { const p = `${out}_${String(files.length).padStart(2, '0')}.jpg`; await page.screenshot({ path: p, type: 'jpeg', quality: 93 }); files.push(p); }; await page.exposeFunction('__shoot', shoot);
+try {
+  await page.goto(`http://localhost:5188/?test&q=${q}${webgl ? '&webgl' : ''}`); await page.waitForFunction(() => window.__ready || document.querySelector('.fatal'), null, { timeout: 58000 });
+  const run = (js) => page.evaluate(async (c) => { const a = window.__app, r = await new (Object.getPrototypeOf(async () => {}).constructor)('a', 'W', 'G', 'R', 'step', 'key', 'shot', c)(a, a.world.walker, a.world.weapon, a.world.range, (n) => a.debug.step(n), (k, d) => d ? a.input.down.add(k) : a.input.down.delete(k), () => window.__shoot()); return r === undefined ? null : JSON.stringify(r); }, js);
+  await page.evaluate(() => { const a = window.__app; a.debug.freeze(true); a.dynamicResolution = false; a.attract = false; }); if (!ui) await page.addStyleTag({ content: '#ui{display:none!important}' }); else await page.evaluate(() => document.querySelector('.menu')?.classList.remove('open'));
+  if (weather) await run(`const [w, k] = '${weather}'.split(','); a.debug.weather(w, k === undefined ? undefined : +k)`); await run(`await a.debug.arm(${at})`); if (sun) await run(`a.debug.sun('${sun}'); await step(20)`); await run('await step(40)');
+  for (const j of jobs) { const r = await run(j); if (r) console.log(files.length, r); await shoot(); }
+  const lay = files.map((_, i) => `${(i % cols) * w}_${Math.floor(i / cols) * h}`).join('|'); if (files.length > 1) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...files.flatMap((f) => ['-i', f]), '-filter_complex', `xstack=inputs=${files.length}:layout=${lay}:fill=black`, '-frames:v', '1', '-q:v', '3', `${out}.jpg`]); console.log(`${out}.jpg`);
+} catch (e) { console.log('FAIL', String(e).slice(0, 700)); code = 1; }
+for (const [e, k] of errs) console.log(`CONSOLE x${k}`, e); await b.close(); process.exit(code);

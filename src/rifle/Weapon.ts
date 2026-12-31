@@ -24,7 +24,7 @@ const HAND = new THREE.Vector3(0, -0.052, 0.062), RELIEF = 0.092, CAP = 5;
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion }
 const pose = (at: T3, rot: T3): Pose => ({ p: V().set(at[0], at[1], at[2]), q: Q().setFromEuler(new THREE.Euler(rot[0] * D, rot[1] * D, rot[2] * D, 'YXZ')) });
 /** Where the right hand is, and how the rifle points. */
-const REST = pose([0.125, -0.245, -0.262], [3, 6, -2]), RUN = pose([0.1, -0.265, -0.225], [31, 50, -14]), LOW = pose([0.1, -0.31, -0.23], [-27, 27, -8]), CLOSE = pose([0.115, -0.245, -0.225], [46, 18, -6]), CROUCH = pose([0.108, -0.222, -0.258], [2, 5, -3]), AIM: Pose = { p: V().set(0, -SCOPE_Y / 1000 + HAND.y, -OCULAR.z / 1000 - RELIEF + HAND.z), q: Q() };
+const REST = pose([0.125, -0.245, -0.262], [3, 6, -2]), RUN = pose([0.1, -0.265, -0.225], [31, 50, -14]), LOW = pose([0.098, -0.262, -0.262], [-20, 24, -10]), CLOSE = pose([0.115, -0.245, -0.225], [46, 18, -6]), CROUCH = pose([0.108, -0.222, -0.258], [2, 5, -3]), AIM: Pose = { p: V().set(0, -SCOPE_Y / 1000 + HAND.y, -OCULAR.z / 1000 - RELIEF + HAND.z), q: Q() };
 
 interface Hand { g: Grip; from: Grip; to: Grip; name: GripName; t: number; dur: number; s0: number; s1: number; slide: number; k: number; kTo: number; swivel: number; lift: number; part0: number; part: number }
 const newHand = (n: GripName): Hand => ({ g: blankGrip(), from: blankGrip(), to: grips[n], name: n, t: 1, dur: 1, s0: 0, s1: 0, slide: 0, k: 0, kTo: 0, swivel: 0, lift: 0, part0: 0, part: 0 });
@@ -169,8 +169,8 @@ export class Weapon {
   private held2 = new THREE.Matrix4();
   private advance(dt: number) {
     this.firedT += dt; RU.heat.value = Math.max(0, (RU.heat.value as number) - dt * 0.16); if (!this.clip || this.free) return; const c = this.clip, t0 = this.ct; this.ct = clamp(this.ct + dt * this.speed, 0, c.len); const H = this.hands;
-    if (this.act === 'stow') { this.out = Math.max(0.001, this.ct / c.len); if (t0 > 0.8 && this.ct <= 0.8) this.cue('draw', 0.7); if (this.ct < 0.42) H[1].kTo = 0; if (this.ct <= 0 && H[1].k <= 0.01) { this.out = 0; this.act = 'none'; this.clip = this.track = null; this.clipK = 0; this.lastClip = null; } return; }
-    if (this.act === 'draw') { this.out = Math.max(0.001, this.ct / c.len); if (this.ct > 0.62) H[0].kTo = 1; }
+    if (this.act === 'stow') { this.out = Math.max(0.001, this.ct / c.len); if (t0 > 0.62 && this.ct <= 0.62) this.cue('draw', 0.7); if (this.ct < 0.24) H[1].kTo = 0; if (this.ct <= 0 && H[1].k <= 0.01) { this.out = 0; this.act = 'none'; this.clip = this.track = null; this.clipK = 0; this.lastClip = null; } return; }
+    if (this.act === 'draw') { this.out = Math.max(0.001, this.ct / c.len); if (this.ct > 0.46) H[0].kTo = 1; }
     while (this.hi < c.hands.length && c.hands[this.hi]!.t <= this.ct) { const g = c.hands[this.hi++]!; this.grip(g.hand === 'L' ? 0 : 1, g.to as GripName, g.dur, g.slide ?? 0); }
     while (c.cues && this.ci < c.cues.length && c.cues[this.ci]![0] <= this.ct) { const [, n, s] = c.cues[this.ci++]!; this.event(n, s ?? 1); }
     if (this.ct >= c.len) { if (this.act === 'draw') this.out = 1; const q = this.queued; this.queued = false; this.lastClip = this.track; this.lastT = this.ct; this.lastFree = false; this.act = 'none'; this.inspecting = null; this.clip = null; this.track = null; this.clipK = 0; if (q) this.reload(); }

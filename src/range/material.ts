@@ -25,7 +25,7 @@ export function createRangeMaterial(print: THREE.Texture): THREE.Material {
   const r = length(q), n10 = r.mul(5), band = step(0.5, fract(n10.mul(0.5))), red = vec3(0.36, 0.045, 0.028), cream = vec3(0.56, 0.5, 0.375), ink: N = texture(print, q).toVar();
   const ringCol = select(r.greaterThan(1), t, mix(red, cream, band)), line = smoothstep(0.045, 0.02, abs(fract(r.mul(10).add(0.5)).sub(0.5))).mul(step(r, 1.03));
   const paintCol = F.paint.mul(t).add(F.rings.mul(ringCol)).add(F.print.mul(ink.rgb)).toVar();
-  const flake: N = smoothstep(0.6, 0.64, b.r.mul(0.42).add(a.r.mul(0.33)).add(g2.r.mul(0.2)).add(aux.x.mul(0.27)).add(crack.mul(0.2)).add(F.print.mul(-0.2)).sub(rnd.mul(0.05)).add(0.035)).toVar();
+  const flake: N = smoothstep(0.6, 0.64, b.r.mul(0.42).add(a.r.mul(0.33)).add(g2.r.mul(0.2)).add(aux.x.mul(0.27)).add(crack.mul(0.2)).add(F.print.mul(-0.42)).sub(rnd.mul(0.05)).add(0.035)).toVar();
   const painted = F.paint.add(F.rings).add(F.print), aged = paintCol.mul(b.a.sub(0.5).mul(0.24).add(1)).mul(g2.r.sub(0.5).mul(0.16).add(1)); let col: N = mix(wood, aged, painted.mul(flake.oneMinus())).mul(board);
   // ---- steel: painted or bare, rust from the edges ----
   const metalK = F.steelPaint.add(F.steel).toVar(), rust: N = smoothstep(0.5, 0.62, b.r.mul(0.5).add(a.r.mul(0.35)).add(aux.x.mul(0.22)).add(c.r.mul(0.1))).toVar(), rustC = mix(vec3(0.13, 0.05, 0.02), vec3(0.26, 0.115, 0.04), b.a).mul(c.r.mul(0.7).add(0.65));

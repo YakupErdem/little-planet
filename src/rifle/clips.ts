@@ -79,9 +79,9 @@ const long: Clip = { name: 'long', len: 15.4, blend: [0.6, 0.9], keys: [
   cues: [[0.05, 'cloth', 0.7], [1.6, 'grip', 0.4], [2.15, 'boltUp', 0.7], [2.5, 'boltBack', 0.7], [3.35, 'boltFwd', 0.7], [3.75, 'boltDown', 0.8], [4.5, 'cloth', 0.4], [6.7, 'trace', 1], [8.6, 'grip', 0.5], [9.2, 'cloth', 0.7], [11.3, 'thumb', 0.5], [12.6, 'cloth', 0.6], [14.7, 'slide', 0.4]] };
 
 /** Over the shoulder and into both hands. */
-export const draw: Clip = { name: 'draw', len: 1.35, blend: [0, 0.35], keys: [
-  { t: 0, at: [0.27, 0.02, 0.2], rot: [-62, -14, -30], piv: R_HAND, see: MIDDLE }, { t: 0.42, at: [0.3, 0.06, 0.08], rot: [-34, 24, -18] }, { t: 0.78, at: [0.2, -0.17, -0.22], rot: [22, 34, -12], flow: 0.7 }, { t: 1.35, at: [0.125, -0.245, -0.262], rot: [3, 6, -2] }],
-  hands: [], cues: [[0.02, 'cloth', 1], [0.3, 'draw', 1], [0.86, 'catch', 1], [1.15, 'grip', 0.4]] };
+export const draw: Clip = { name: 'draw', len: 1.2, blend: [0, 0.35], keys: [
+  { t: 0, at: [0.27, 0.02, 0.2], rot: [-62, -14, -30], piv: R_HAND, see: MIDDLE }, { t: 0.22, at: [0.3, 0.05, 0.06], rot: [-34, 24, -18] }, { t: 0.6, at: [0.2, -0.17, -0.22], rot: [22, 34, -12], flow: 0.7 }, { t: 1.2, at: [0.125, -0.245, -0.262], rot: [3, 6, -2] }],
+  hands: [], cues: [[0, 'cloth', 1], [0.12, 'draw', 1], [0.68, 'catch', 1], [1.0, 'grip', 0.4]] };
 export const INSPECT = { standard, material, sun, rain, long } as const;
 export type InspectName = keyof typeof INSPECT;
 

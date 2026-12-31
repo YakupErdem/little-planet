@@ -135,7 +135,7 @@ export class Pipeline {
       return vec4(sum.div(wt), max(smoothstep(0.03, 0.2, cc), clamp(near.div(n).mul(2.4), 0, 1)));
     })();
     const soft = rtt(disc, null, null, { type: THREE.HalfFloatType, resolutionScale: 0.5 }) as N, drawSoft = soft.updateBefore.bind(soft); soft.updateBefore = (f: N) => { if (this.softOn.value > 0) return drawSoft(f); };
-    const lens = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.softOn.greaterThan(0), () => { const b = soft.sample(p).toVar(); o.assign(mix(o, b.rgb, b.a).mul(ring(p).mul(-0.45).add(1))); }); return o; };
+    const lens = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.softOn.greaterThan(0), () => { const b = soft.sample(p).toVar(); o.assign(mix(o, b.rgb, b.a).mul(ring(p).mul(-0.45).add(1))); const l = length(p.sub(this.sight.xy).mul(vec2(asp, 1))).div(max(this.sight.z, 1e-4)); o.mulAssign(smoothstep(0.915, 0.965, l).mul(smoothstep(1.13, 1.05, l)).mul(this.sight.w).oneMinus()); }); return o; };
     const layer = fp.getTextureNode('output'), withFx = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.fxOn.greaterThan(0), () => { const l = layer.sample(p).toVar(); o.assign(o.mul(l.a.oneMinus()).add(l.rgb)); }); return o; };
     if (q.motionBlur) {
       // 180-degree shutter, clamped; five taps are enough at these speeds
