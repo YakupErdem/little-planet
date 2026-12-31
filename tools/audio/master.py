@@ -59,6 +59,8 @@ def level(x, target=-15.0, ceil=0.84):
         k = ceil * 0.7; y = np.where(np.abs(x) > k, np.sign(x) * (k + (ceil - k) * np.tanh((np.abs(x) - k) / (ceil - k) / 1.6) ), x); x = y if p < ceil * 1.7 else x * (ceil / p)
     return x
 
+# Sounds that must land on an animation frame start at the strike itself, not at the small noises before it.
+SNAP = {'shot': 0.5, **{k: 0.24 for k in 'bolt click dry wood casing plank stone dirt splash paper tick steel ceramic glass land'.split()}}
 def cuts(id, o):
     files = [f'{RAW}/{f}' for f in sorted(os.listdir(RAW)) if f[:-4].rstrip('abcd') == id or f[:-4] == id or (f.startswith(id + '_') and f[len(id) + 1].isdigit())]
     got = []
@@ -73,7 +75,7 @@ def cuts(id, o):
             nxt = len(x) / SR if single or i + 1 >= len(ev) else ev[i + 1][0] - 0.03; e = env(x, 10)
             while b < min(nxt, len(x) / SR - 0.02, a + o.get('max', 1.0)) and e[min(len(e) - 1, int(b * 100))] > fl + 4: b += 0.01 # let it ring out
             b = min(b, a + o.get('max', 1.0)); s0 = int(a * SR)
-            seg = x[max(0, s0 - int(0.05 * SR)):int((b) * SR)]; pkv = np.abs(seg).max(); on = int(np.argmax(np.abs(seg).max(axis=1) > pkv * (0.12 if single else 0.05))); pre = int((0.0015 if id == 'shot' else 0.005) * SR); seg = seg[max(0, on - pre):]
+            seg = x[max(0, s0 - int(0.05 * SR)):int((b) * SR)]; pkv = np.abs(seg).max(); on = int(np.argmax(np.abs(seg).max(axis=1) > pkv * SNAP.get(id, 0.12 if single else 0.05))); pre = int((0.0015 if id == 'shot' else 0.005) * SR); seg = seg[max(0, on - pre):]
             if o.get('skip'): seg = seg[int(o['skip'] * SR):] # an echo without its first knock
             if len(seg) < max(0.03, 0.8 * o.get('least', 0)) * SR: continue
             edge = (a < 0.02 and not single) or (b > len(x) / SR - 0.03 and not single and pk > fl + 14 and e[-3] > fl + 10)

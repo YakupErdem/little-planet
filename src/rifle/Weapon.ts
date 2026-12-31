@@ -25,7 +25,7 @@ const HAND = new THREE.Vector3(0, -0.052, 0.062), RELIEF = 0.092, CAP = 5;
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion }
 const pose = (at: T3, rot: T3): Pose => ({ p: V().set(at[0], at[1], at[2]), q: Q().setFromEuler(new THREE.Euler(rot[0] * D, rot[1] * D, rot[2] * D, 'YXZ')) });
 /** Where the right hand is, and how the rifle points. */
-const REST = pose([0.125, -0.245, -0.262], [3, 6, -2]), RUN = pose([0.1, -0.265, -0.225], [31, 50, -14]), LOW = pose([0.098, -0.262, -0.262], [-20, 24, -10]), CLOSE = pose([0.115, -0.245, -0.225], [46, 18, -6]), CROUCH = pose([0.108, -0.222, -0.258], [2, 5, -3]), AIM: Pose = { p: V().set(0, -SCOPE_Y / 1000 + HAND.y, -OCULAR.z / 1000 - RELIEF + HAND.z), q: Q() };
+const REST = pose([0.13, -0.175, -0.36], [8, 14, -20]), RUN = pose([0.1, -0.265, -0.225], [31, 50, -14]), LOW = pose([0.098, -0.262, -0.262], [-20, 24, -10]), CLOSE = pose([0.115, -0.245, -0.225], [46, 18, -6]), CROUCH = pose([0.108, -0.222, -0.258], [2, 5, -3]), AIM: Pose = { p: V().set(0, -SCOPE_Y / 1000 + HAND.y, -OCULAR.z / 1000 - RELIEF + HAND.z), q: Q() };
 
 interface Hand { g: Grip; from: Grip; to: Grip; name: GripName; t: number; dur: number; s0: number; s1: number; slide: number; k: number; kTo: number; swivel: number; lift: number; part0: number; part: number }
 const newHand = (n: GripName): Hand => ({ g: blankGrip(), from: blankGrip(), to: grips[n], name: n, t: 1, dur: 1, s0: 0, s1: 0, slide: 0, k: 0, kTo: 0, swivel: 0, lift: 0, part0: 0, part: 0 });
@@ -33,6 +33,7 @@ const newHand = (n: GripName): Hand => ({ g: blankGrip(), from: blankGrip(), to:
 const RIDES = (n: GripName) => (n === 'knob' ? 1 : n === 'mag' ? 2 : 0);
 
 export class Weapon {
+  /** for tuning in the browser */ readonly poses = { REST, RUN, LOW, CLOSE, CROUCH, AIM, pose };
   readonly rifle: Rifle; readonly walker: Walker; ammo = CAP; readonly capacity = CAP; endless = false; colliders: WorldCollider[] = [];
   /** 0 slung on his back, 1 in his hands */ out = 0; aim = 0; lowered = false; private wantAim = false; private act: 'none' | 'draw' | 'stow' | 'inspect' | 'reload' | 'cycle' = 'none'; free = false; inspecting: InspectName | null = null;
   private tracks = new Map<Clip, Track>(); private clip: Clip | null = null; private track: Track | null = null; private ct = 0; private speed = 1; private clipK = 0; private lastClip: Track | null = null; private lastT = 0; private lastFree = false; private hi = 0; private ci = 0; private firedT = 9; private recentShot = 0;
