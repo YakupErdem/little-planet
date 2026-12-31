@@ -19,6 +19,8 @@ export const RU = {
 const mm = positionGeometry.mul(1000);
 const px = max(positionView.dFdx().length(), positionView.dFdy().length()).mul(1000); // footprint of a pixel, mm
 const fine = (size: number) => smoothstep(size * 0.6, size * 0.22, px);
+/** What the eye's own shadow in the sight leaves of something in front of the glass: 1 outside the clear circle, 0 where the shadow lies. */
+export const sightShade = (at: N): N => Fn(() => { const ray = at.sub(cameraPosition), t = dot(RU.eyepiece.sub(cameraPosition), RU.axis).div(max(1e-5, dot(ray, RU.axis))), q = cameraPosition.add(ray.mul(t)).sub(RU.eyepiece), c = vec2(dot(q, RU.right), dot(q, RU.up)); return select(length(c).lessThan(RU.pupil).and(RU.pupil.greaterThan(1e-4)), smoothstep(RU.pupil, RU.pupil.mul(0.93), length(c.sub(RU.shadow))), 1); })();
 /** True for what the eye would see through the sight instead of around it. */
 export const throughSight = (): N => Fn(() => { const ray = positionWorld.sub(cameraPosition), t = dot(RU.eyepiece.sub(cameraPosition), RU.axis).div(max(1e-5, dot(ray, RU.axis))), q = cameraPosition.add(ray.mul(t)).sub(RU.eyepiece); return length(q).lessThan(RU.pupil).and(t.lessThan(0.999)).and(RU.pupil.greaterThan(1e-4)); })();
 

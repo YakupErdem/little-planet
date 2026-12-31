@@ -7,6 +7,7 @@ import { TSL, type N } from '../core/tsl.ts';
 import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { terrainHeight } from '../core/baked.ts';
 import { U, W } from '../core/uniforms.ts';
+import { sightShade } from './materials.ts';
 import { gustAt } from '../core/wind.ts';
 import { ambientAt, hash31, noise3c, sunColorAt, surfaceA } from '../core/shaderLib.ts';
 import { lathe, setAux } from '../geo/builders.ts';
@@ -54,14 +55,14 @@ export class ShotFx {
     const kind = vQ.z, u = vQ.w, q = vQ.xy, r = length(q), sd = vP.w, sm = step(kind, 0.5), solid = step(0.5, kind).mul(step(kind, 1.5)), spark = step(1.5, kind).mul(step(kind, 2.5)), jet = step(2.5, kind).mul(step(kind, 3.5)), ember = step(3.5, kind);
     // ---- smoke: a soft body eaten away by turbulence that is itself bent by turbulence; thin at first sight, thicker where puffs overlap
     const n: N = noise3c(vec3(q.mul(0.1).add(sd.mul(7)), u.mul(0.1).add(sd))).toVar(), n2: N = noise3c(vec3(q.mul(0.19).add(n.xy.sub(0.5).mul(0.16)).add(sd.mul(3)), u.mul(0.16).add(sd.mul(5)))).toVar(), n3: N = noise3c(vec3(q.mul(0.4).add(n2.yz.sub(0.5).mul(0.12)), u.mul(0.22).add(sd.mul(2)))).toVar();
-    const turb = n.r.mul(0.5).add(n2.r.mul(0.33)).add(n3.r.mul(0.17)), squash = fract(sd.mul(17.3)).mul(0.75).add(0.95), lump = vec2(q.x.mul(squash), q.y.mul(1.12)).add(vec2(n.g, n.b).sub(0.42).mul(1.5)).add(vec2(n2.g, n2.b).sub(0.42).mul(0.85)).add(vec2(fract(sd.mul(7.7)), fract(sd.mul(3.1))).sub(0.5).mul(0.3)).toVar(), edge = smoothstep(1, 0.72, r), fall = lump.dot(lump).oneMinus().max(0).mul(edge).toVar(), dens = smoothstep(0.02, 0.8, fall.mul(fall).mul(1.5).sub(turb.sub(0.26).mul(u.mul(0.9).add(1.35))).sub(u.mul(0.12)).add(0.12)).mul(smoothstep(0, 0.5, fall));
+    const turb = n.r.mul(0.5).add(n2.r.mul(0.33)).add(n3.r.mul(0.17)), squash = fract(sd.mul(17.3)).mul(0.75).add(0.95), lump = vec2(q.x.mul(squash), q.y.mul(1.12)).add(vec2(n.g, n.b).sub(0.42).mul(1.25)).add(vec2(n2.g, n2.b).sub(0.42).mul(0.6)).add(vec2(fract(sd.mul(7.7)), fract(sd.mul(3.1))).sub(0.5).mul(0.3)).toVar(), edge = smoothstep(1, 0.72, r), fall = lump.dot(lump).oneMinus().max(0).mul(edge).toVar(), dens = smoothstep(0.02, 0.8, fall.mul(fall).mul(1.5).sub(turb.sub(0.26).mul(u.mul(0.9).add(1.35))).sub(u.mul(0.12)).add(0.12)).mul(smoothstep(0, 0.62, fall).pow(1.5));
     const soft = smoothstep(float(0.05).negate().sub(sm.mul(0.12)), 0, dist(screenUV).sub(length(vP.xyz.sub(U.camPos)))), aSmoke = dens.mul(smoothstep(0, 0.035, u)).mul(u.oneMinus().pow(1.7)).mul(vC.w).mul(0.33);
     const bump = normalize(vec3(lump.mul(0.55).add(vec2(n2.g, n3.b).sub(0.42).mul(1.9)), fall.sqrt().mul(0.6).add(0.55))), wrap = dot(bump, vL).mul(0.5).add(0.5), sunny = wrap.mul(wrap).mul(1.15).add(0.12).add(vS.w.mul(dens.mul(-0.45).add(1.15))), smoke = vC.xyz.mul(turb.mul(0.5).add(0.72)).add(vS.xyz.mul(sunny));
     // ---- burning gas: a torn tongue, white-hot where it leaves the bore, red where it dies
     const t = q.y.mul(0.5).add(0.5), f1: N = noise3c(vec3(q.x.mul(0.35).add(sd.mul(11)), t.mul(0.75).sub(u.mul(0.35)).add(sd.mul(5)), sd.mul(17))).toVar(), f2: N = noise3c(vec3(q.x.mul(0.45).add(f1.g.mul(0.5)), t.mul(1.05).sub(u.mul(0.5)), sd.mul(29))).toVar(), wide = t.mul(t.oneMinus()).mul(4).max(0).pow(0.6).mul(f1.r.mul(0.95).add(0.16)).add(0.04), bend = q.x.add(f1.b.sub(0.5).mul(t.mul(1.1))), tongue = smoothstep(1, 0.05, abs(bend).div(wide)).mul(smoothstep(1.02, 0.35, t.add(f2.r.sub(0.5).mul(0.85)))).mul(smoothstep(0, 0.1, t)), torn = smoothstep(0.2, 0.62, f2.r.add(t.oneMinus().mul(0.35))), hotJ = tongue.mul(torn).mul(u.oneMinus());
     const an = vec3(q.div(max(r, 0.001)).mul(0.33).add(sd.mul(9)), sd.mul(13).add(r.mul(0.2))), rag = noise3c(an).r.mul(0.85).add(0.2), hotE = smoothstep(rag, 0, r).pow(1.6).mul(n2.r.mul(0.9).add(0.45)).mul(u.oneMinus());
     const heat = jet.mul(hotJ).add(ember.mul(hotE)).toVar(), flame = vC.xyz.mul(mix(vec3(1, 0.2, 0.045), vec3(1, 0.86, 0.66), smoothstep(0.08, 0.75, heat))).mul(heat.mul(heat).mul(1.9).add(heat.mul(0.22))), streak = smoothstep(1, 0.1, abs(q.x)).mul(smoothstep(1, 0.2, abs(q.y))).mul(u.oneMinus()).mul(spark);
-    const alpha = sm.mul(aSmoke).add(solid.mul(smoothstep(1, 0.88, max(abs(q.x), abs(q.y)))).mul(smoothstep(1, 0.86, u))).mul(soft).toVar(), glow = flame.add(vC.xyz.mul(streak)).mul(soft).toVar(), any = max(glow.r, glow.g);
+    const shade = sightShade(vP.xyz).toVar(), alpha = sm.mul(aSmoke).add(solid.mul(smoothstep(1, 0.88, max(abs(q.x), abs(q.y)))).mul(smoothstep(1, 0.86, u))).mul(soft).mul(shade).toVar(), glow = flame.add(vC.xyz.mul(streak)).mul(soft).mul(shade).toVar(), any = max(glow.r, glow.g);
     // light is added, matter covers: colour is stored multiplied, so added light simply has no cover of its own
     const EPS = 0.004, al = max(alpha, step(0.0005, any).mul(EPS)); m.colorNode = mix(vC.xyz, smoke, sm).mul(alpha).add(glow).div(max(al, 1e-4)); m.opacityNode = al; void min; void atan; void float;
   }
