@@ -1,0 +1,1 @@
+import{x as e,y as t}from"./rng-CUXg3Rmc.js";var{mrt:n,vec4:r}=e,i=(e,n=e)=>{let i=t.viewProj.mul(r(e,1)),a=t.prevViewProj.mul(r(n,1));return i.xy.div(i.w).sub(a.xy.div(a.w))},a=e=>n({velocity:i(e)});export{a as n,i as t};
