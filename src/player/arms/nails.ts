@@ -1,13 +1,13 @@
 /** Nail plates: thin curved shells seated in the folds that bake.ts carved for them. Appended to the skin geometry. */
 import * as THREE from 'three/webgpu';
 import { smoothstep } from '../../core/noise.ts';
-import { nailHeight, nails, type Nail } from './hand.ts';
+import { B, nailHeight, nails as wheelNails, type Nail } from './hand.ts';
 import { add, cross, norm, sub, type V } from './vec.ts';
 const NA = 15, NW = 13;
 const pt = (n: Nail, a: number, w: number, dv = 0): V => add(add(add(n.o, n.u, -a), n.w, w), n.v, nailHeight(n, a, w) + dv);
 
 /** Returns the skin geometry with nails merged in. `side` 1 mirrors them. Each hand gets its own trim and wear. */
-export function withNails(skin: THREE.BufferGeometry, side: 0 | 1): THREE.BufferGeometry {
+export function withNails(skin: THREE.BufferGeometry, side: 0 | 1, nails: Nail[] = wheelNails): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], nail: number[] = [], bone: number[] = [], idx: number[] = [], base = skin.attributes.position!.count, m = side ? -1 : 1;
   nails.forEach((n, k) => {
     const seed = k * 1.7 + side * 4.1, over = 0.55 + 0.45 * Math.sin(seed * 2.3), start = base + pos.length / 3;
@@ -26,7 +26,9 @@ export function withNails(skin: THREE.BufferGeometry, side: 0 | 1): THREE.Buffer
   const nv = pos.length / 3, g = new THREE.BufferGeometry(), cat = (name: string, extra: ArrayLike<number>) => { const a = skin.attributes[name] as THREE.BufferAttribute, C = a.array.constructor as new (n: number) => Float32Array, o = new C(a.array.length + extra.length); o.set(a.array as Float32Array); o.set(extra, a.array.length); g.setAttribute(name, new THREE.BufferAttribute(o, a.itemSize, a.normalized)); };
   const four = (f: (i: number) => readonly number[]) => { const o: number[] = []; for (let i = 0; i < nv; i++) o.push(...f(i)); return o; };
   cat('position', pos); cat('normal', nor); cat('skinIndex', four((i) => [bone[i]!, 0, 0, 0])); cat('skinWeight', four(() => [255, 0, 0, 0])); cat('aCol', four(() => [235, 60, 120, 0])); cat('aInf', four(() => [128, 0, 0, 0]));
-  const an = new Uint8Array((base + nv) * 4); for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) an[(base + i) * 4 + k] = Math.round(nail[i * 3 + k]! * 255); g.setAttribute('aNail', new THREE.BufferAttribute(an, 4, true));
+  const an = new Uint8Array((base + nv) * 4), sj = skin.attributes.skinIndex!.array, sw = skin.attributes.skinWeight!.array; // on skin the second value says how thin the flesh is
+  for (let i = 0; i < base; i++) { let t = 0; for (let c = 0; c < 4; c++) { const q = sj[i * 4 + c]! - B.thumb; if (q >= 0) t += sw[i * 4 + c]! * (q < 3 ? [0.1, 0.5, 0.75] : [0.6, 0.85, 1])[q % 3]!; } an[i * 4 + 1] = Math.min(255, t); }
+  for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) an[(base + i) * 4 + k] = Math.round(nail[i * 3 + k]! * 255); g.setAttribute('aNail', new THREE.BufferAttribute(an, 4, true));
   const si = skin.index!.array, all = new Uint16Array(si.length + idx.length); all.set(si); all.set(idx, si.length); g.setIndex(new THREE.BufferAttribute(all, 1));
   return g;
 }

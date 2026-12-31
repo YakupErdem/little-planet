@@ -2,8 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../../core/tsl.ts';
 import { ARM, liveSkin } from './live.ts';
-import { bumpNormal, noise3 } from '../../core/shaderLib.ts';
-const { attribute, float, vec3, mix, smoothstep, positionGeometry, normalView, normalViewGeometry, positionView, diffuseColor, clamp, max, sin, abs, pow } = TSL;
+import { waterFilm } from '../../core/drops.ts';
+import { U, W } from '../../core/uniforms.ts';
+import { bumpNormal, noise3, sunColorAt } from '../../core/shaderLib.ts';
+const { attribute, float, vec3, mix, smoothstep, positionGeometry, normalView, normalViewGeometry, positionView, diffuseColor, clamp, max, sin, abs, pow, vec4, normalize, normalGeometry, transformNormalToView, cameraViewMatrix, positionViewDirection } = TSL;
 
 /** Physical model with a diffuse lobe that scatters: red light travels furthest, so it blurs fine bumps and wraps past the terminator. */
 class SkinLightingModel extends (THREE as N).PhysicalLightingModel {
@@ -21,6 +23,9 @@ class SkinMaterial extends THREE.MeshStandardNodeMaterial {
   nail: N = null;
   override setupLightingModel(): N { return new SkinLightingModel(this.nail); }
 }
+
+/** Gravity and run-off belong to each hand, the material to both. */
+const perHand = (k: 'down' | 'flow'): N => (TSL.uniform(new THREE.Vector3()) as N).onObjectUpdate(({ object }: N, self: N) => { const w = object?.userData?.wet; if (w) self.value.copy(w[k]); });
 
 export function createSkinMaterial(live = false): THREE.Material {
   const m = new SkinMaterial(), p = positionGeometry, col = attribute('aCol', 'vec4'), inf = attribute('aInf', 'vec4'), na = attribute('aNail', 'vec4'); m.name = 'skin'; if (live) m.positionNode = liveSkin();
@@ -47,6 +52,9 @@ export function createSkinMaterial(live = false): THREE.Material {
   const grime = clamp(dirt.mul(1.1).add(ln.mul(0.16)).mul(n3.r.mul(1.1).add(0.35)).add(smoothstep(0.62, 0.8, n1.b.mul(0.5).add(n2.r.mul(0.5))).mul(0.1)), 0, 0.8);
   c = mix(c, vec3(0.085, 0.062, 0.045), grime);
   c = mix(c, vec3(0.15, 0.134, 0.118).mul(n3.r.mul(0.5).add(0.75)), beard.mul(0.86)); // skin seen through grey stubble
+  const flush = live ? ARM.tense.mul(0.5) : float(0); c = mix(c, c.mul(vec3(1.05, 0.86, 0.83)), smoothstep(0.35, 0.95, red).mul(flush.add(0.35))); // blood stands in the knuckles
+  const water: N = live ? waterFilm(ARM.wet, p.mul(1000), px.mul(1000), perHand('down'), perHand('flow')).toVar('skinWater') : vec4(0), film = live ? ARM.wet.mul(0.85) : float(0);
+  c = c.mul(film.mul(-0.1).add(1)); // water darkens skin a little
   // light that leaks into occluded folds comes back red
   c = c.mul(pow(max(ao, 0.08), vec3(0.0, 0.07, 0.1)));
 
@@ -63,12 +71,21 @@ export function createSkinMaterial(live = false): THREE.Material {
   m.colorNode = mix(mix(c, nc, isNail), eye, isEye);
 
   // ---- microrelief ----
-  const h = cells.mul(0.000055).mul(fade(0.0011)).add(n3.g.mul(0.00007).mul(fade(0.0024))).sub(ln.mul(0.00016).mul(fade(0.0016))).add(n2.b.mul(0.00012));
+  const h = cells.mul(0.000055).mul(fade(0.0011)).add(n3.g.mul(0.00007).mul(fade(0.0024))).sub(ln.mul(0.00016).mul(fade(0.0016))).add(n2.b.mul(0.00012)).mul(film.mul(-0.45).add(1));
   const ridges = noise3(vec3(lw.mul(1.9), a.mul(0.12), na.z.mul(0.02))).b.mul(0.000014);
-  m.normalNode = bumpNormal(mix(h, ridges, isNail).mul(isEye.oneMinus()));
+  const relief = bumpNormal(mix(h, ridges, isNail).mul(isEye.oneMinus())); m.normalNode = live ? normalize(relief.add(transformNormalToView(normalize(normalGeometry.add(water.xyz.mul(0.62)))).sub(transformNormalToView(normalGeometry)))) : relief;
   const oil = smoothstep(0.35, 0.7, n1.r.mul(0.6).add(n2.a.mul(0.4)));
   const sk = mix(float(0.6), float(0.455), oil).add(palmar.mul(0.06)).add(grime.mul(0.25)).add(cells.sub(0.5).mul(0.12)).add(ao.oneMinus().mul(0.12));
   m.roughnessNode = mix(sk, mix(float(0.47), float(0.6), edge).add(n3.r.sub(0.5).mul(0.16)), isNail).add(beard.mul(0.2)).mul(isEye.mul(-0.75).add(1)).clamp(0.12, 0.95);
+  if (live) {
+    // a breath of sweat in the pores, then rain: a film first, beads on top
+    const sweat = smoothstep(0.56, 0.72, cells).mul(fade(0.0011)).mul(ARM.tense.mul(0.6).add(0.25)).mul(oil).mul(isNail.oneMinus());
+    m.roughnessNode = mix(mix(m.roughnessNode, float(0.3), sweat.mul(0.6)), float(0.3), film.mul(0.6)).mul(water.w.mul(-0.72).add(1)).clamp(0.06, 0.95);
+    // sun through the fingers: red where the flesh is thin and at the rims, where the way through is short
+    const L = cameraViewMatrix.mul(vec4(U.sunDir, 0)).xyz, back = smoothstep(0.15, -0.55, normalViewGeometry.dot(L)), through = max(positionViewDirection.dot(L).negate(), 0).pow(2).mul(0.75).add(0.25), rim = normalViewGeometry.dot(positionViewDirection).clamp(0, 1).oneMinus().pow(2.2);
+    const thin = na.y.mul(isNail.oneMinus()).add(isNail.mul(0.9)), light = sunColorAt(U.camPos).mul(W.sunAtt).mul(U.keyIsMoon.oneMinus());
+    m.emissiveNode = light.mul(vec3(1, 0.2, 0.065)).mul(back).mul(through).mul(thin.mul(rim.mul(0.075).add(0.011)).add(rim.mul(0.006))).mul(ao.mul(ao));
+  }
   m.aoNode = mix(ao.mul(0.78).add(0.22), float(0.9), isNail);
   return m;
 }

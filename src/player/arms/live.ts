@@ -6,7 +6,7 @@ import { rest } from './hand.ts';
 import { noise3 } from '../../core/shaderLib.ts';
 import { U } from '../../core/uniforms.ts';
 const { Fn, float, vec3, attribute, positionGeometry, positionLocal, normalLocal, smoothstep, step, mix, sin, uv, dot } = TSL;
-export const ARM = { /** 0 slack .. 1 hard at work */ tense: TSL.uniform(0.2) as N, /** how far the cloth lags behind each arm (m) */ swing: [TSL.uniform(new THREE.Vector3()), TSL.uniform(new THREE.Vector3())] as N[] };
+export const ARM = { /** 0 slack .. 1 hard at work */ tense: TSL.uniform(0.2) as N, /** how far the cloth lags behind each arm (m) */ swing: [TSL.uniform(new THREE.Vector3()), TSL.uniform(new THREE.Vector3())] as N[], /** rain on the skin 0..1 */ wet: TSL.uniform(0) as N };
 /** Skin moved along its normal after skinning. */
 const moved = (o: () => N): N => Fn(() => { const d = o().toVar(); TSL.positionPrevious.addAssign(d); return positionLocal.add(d); })();
 export const muscle = (): N => { const a = norm(rest.elbow), t = dot(positionGeometry.xy, TSL.vec2(a[0], a[1])); return smoothstep(0.045, 0.112, t).mul(smoothstep(0.176, 0.13, t)); };

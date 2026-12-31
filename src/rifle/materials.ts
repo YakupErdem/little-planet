@@ -4,6 +4,7 @@ import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
 import { ambientAt, bumpNormal, hash31, noise3, skyRadiance } from '../core/shaderLib.ts';
 import { openSky } from '../weather/wetness.ts';
+import { waterFilm } from '../core/drops.ts';
 import { ATLAS, engravingAtlas, PLATES, PX } from './engraving.ts';
 import { GRIP, OBJECTIVE, OCULAR, SCOPE_Y } from './shape.ts';
 const { Fn, If, attribute, uniform, texture, float, vec2, vec3, vec4, mix, smoothstep, clamp, max, min, abs, sin, cos, atan, floor, fract, length, dot, cross, normalize, pow, exp, select, step, positionGeometry, normalGeometry, positionView, positionWorld, normalWorld, positionViewDirection, positionWorldDirection, normalView, transformNormalToView, modelWorldMatrixInverse, cameraPosition, nodeObject, varying } = TSL;
@@ -39,19 +40,7 @@ class RifleEnvironmentNode extends THREE.Node {
 const environment = () => nodeObject(new RifleEnvironmentNode() as N);
 
 // ---- water -------------------------------------------------------------------------------------------------
-/** xy slope, z cover of the drops on a plane. Loose drops follow the flow with a tail; the small ones cling. */
-const drops = (q: N, f: N, g: N, amount: N, sharp: N): N => {
-  const cling = (size: number, seed: number, k: N) => { const u = q.div(size), c = floor(u), h = hash31(vec3(c, seed)), r = h.z.mul(0.22).add(0.12), d = fract(u).sub(h.xy.mul(0.5).add(0.25)).div(r), l = length(d), on = smoothstep(1, 0.82, l).mul(step(fract(h.x.mul(7.1).add(h.y.mul(3.7))), k)); return vec3(d.mul(on), on); };
-  const slide = (size: number, seed: number, speed: number, k: N) => { const u = q.sub(f.mul(speed)).div(size), c = floor(u), h = hash31(vec3(c, seed)), r = h.z.mul(0.13).add(0.1), p = fract(u).sub(h.xy.mul(0.36).add(0.32)), gl = length(g).max(1e-3), e = g.div(gl), along = dot(p, e), across = dot(p, vec2(e.y.negate(), e.x)), tail = smoothstep(0.1, 0.6, gl).mul(2.2), d = vec2(across.div(r), along.div(r.mul(select(along.lessThan(0), tail.add(1), 1)))), l = length(d), on = smoothstep(1, 0.84, l).mul(step(fract(h.x.mul(5.3).add(h.y.mul(9.1))), k)), s = vec2(d.x.mul(e.y.negate()).add(d.y.mul(e.x)), d.x.mul(e.x).add(d.y.mul(e.y))); return vec3(s.mul(on), on); };
-  const a = cling(2.6, 1.3, amount.mul(0.62)).toVar(), b = slide(7.5, 5.1, 1, amount.mul(0.62)).toVar(), c = slide(13, 9.7, 1.7, amount.mul(0.5)).toVar(); return mix(mix(a, b, b.z), c, c.z).mul(sharp);
-};
-/** Slope of the water in rifle space (xyz) and its cover (w). */
-const waterOn = (amount: N): N => Fn(() => {
-  const out = vec4(0).toVar(); If(amount.greaterThan(0.01), () => {
-    const n = normalGeometry, a = abs(n), k = amount.mul(smoothstep(-0.75, 0.25, dot(n, RU.down).negate())).mul(openSky(positionWorld).mul(0.4).add(0.6)).toVar(), s = smoothstep(1.6, 0.35, px), f = RU.flow, g = RU.down;
-    If(a.y.greaterThan(max(a.x, a.z)), () => { const d = drops(mm.xz, f.xz, g.xz, k, s); out.assign(vec4(d.x, 0, d.y, d.z)); }).ElseIf(a.x.greaterThan(a.z), () => { const d = drops(mm.zy, f.zy, g.zy, k, s); out.assign(vec4(0, d.y, d.x, d.z)); }).Else(() => { const d = drops(mm.xy, f.xy, g.xy, k, s); out.assign(vec4(d.x, d.y, 0, d.z)); });
-  }); return out;
-})();
+const waterOn = (amount: N): N => waterFilm(amount, mm, px, RU.down, RU.flow);
 const wetNormal = (base: N, w: N, k: number) => { const n = normalGeometry; return normalize(base.add(transformNormalToView(normalize(n.add(w.xyz.mul(k)))).sub(transformNormalToView(n)))); };
 
 // ---- small marks shared by the hard surfaces ---------------------------------------------------------------

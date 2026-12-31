@@ -33,7 +33,7 @@ import { wetten, type WetKind } from '../weather/wetness.ts';
 
 type Mod = Record<string, (...a: never[]) => unknown>;
 type MowerAsset = Asset & { apply(s: MowerState, dt: number): void };
-type PosedAsset = Asset & { pose(s: MowerState, dt: number, time: number, body?: BodyPose | null): void; setView?(first: boolean): void };
+type PosedAsset = Asset & { holding?(on: boolean): void; pose(s: MowerState, dt: number, time: number, body?: BodyPose | null): void; setView?(first: boolean): void };
 interface Placed { asset: Asset; meshes: THREE.Object3D[]; c: THREE.Vector3; r: number; hidden: boolean }
 const modules = import.meta.glob(['../props/*/index.ts', '../flora/trees/index.ts', '../flora/cover/GroundCover.ts', '../life/index.ts', '../vehicle/model/index.ts', '../player/arms/index.ts', '../player/body/index.ts']) as Record<string, () => Promise<Mod>>;
 
@@ -155,7 +155,7 @@ export class World {
     const w = this.walker; this.weapon?.filter(walk); w.update(sim, this.p, this.hullMatrix, walk, yaw, pitch, camYaw); this.player.copy(w.seated ? this.p.pos : w.pos); this.weapon?.update(sim);
     const to = w.seated ? this.seat : this.figure; if (to && to !== this.arms?.object.parent) for (const a of [this.arms, this.driver]) if (a) to.add(a.object);
     if (!w.seated) { this.figure.matrix.copy(w.matrix); this.figure.updateMatrixWorld(true); }
-    const pose = w.seated ? null : w.pose; this.arms?.pose(s, sim, U.time.value, pose); this.driver?.pose(s, sim, U.time.value, pose);
+    const pose = w.seated ? null : w.pose; this.arms?.holding?.(!!pose && this.weapon!.out > 0.02); this.arms?.pose(s, sim, U.time.value, pose); this.driver?.pose(s, sim, U.time.value, pose);
   }
   update(sim: number, dt: number, camera: THREE.PerspectiveCamera, elev: number, cutting: number, first: boolean) {
     const f = this.info, cp = camera.position; f.time = U.time.value; f.dt = dt; f.camera = camera; f.sunElevation = elev; f.night = U.night.value; f.gust = gustAt(cp, f.time);

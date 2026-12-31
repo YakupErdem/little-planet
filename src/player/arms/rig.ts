@@ -70,6 +70,7 @@ export class Arm {
   readonly bones: THREE.Matrix4[] = BONES.map(() => new THREE.Matrix4());
   /** grip angle relative to the wheel, and the target while re-gripping */
   g = REST; g1 = REST; from = REST; p = -1; idle = 0;
+  /** how far the hand is out of comfortable reach, metres */ over = 0;
   tap = -1; tapFinger = 0; tapNext: number;
   private sw = new Spring(swivelAt(0)); private lx = new Spring(); private lz = new Spring(); private ly = new Spring(); private tight = new Spring(); private wristLag = new Spring();
   private sh = new THREE.Vector3(); private el = new THREE.Vector3(); private wr = new THREE.Vector3();
@@ -104,7 +105,7 @@ export class Arm {
     // ---- shoulder: rides the torso (breathing, inertia, lean), plus protraction with the wheel ----
     const b = MOWER.shoulders[0], sg = this.sgn, sx = this.lx.to(clamp(off, -1.4, 1.6) * 0.008, 9, dt), sz = this.lz.to(-clamp(off, -1.2, 1.6) * 0.014, 8, dt), sy = this.ly.to(Math.abs(off) * -0.003 + reach * 0.005, 8, dt);
     this.sh.set(b[0] * sg, b[1], b[2]).applyMatrix4(spine); this.sh.x *= sg; this.sh.x += sx; this.sh.y += sy; this.sh.z += sz;
-    dirW.subVectors(this.wr, this.sh); const over = dirW.length() - (UPPER + FORE) * 0.965; if (over > 0) { const give = ht ? Math.min(over, 0.05) : over; this.sh.addScaledVector(dirW.normalize(), give); if (over > give) { this.wr.addScaledVector(dirW, give - over); hand.setPosition(this.wr); } }
+    dirW.subVectors(this.wr, this.sh); const over = dirW.length() - (UPPER + FORE) * 0.965; if (over > 0) { const give = ht ? Math.min(over, 0.05 + 0.08 * ht.hold * fr) : over; this.over = over; this.sh.addScaledVector(dirW.normalize(), give); if (over > give) { this.wr.addScaledVector(dirW, give - over); hand.setPosition(this.wr); } }
     const sw = this.sw.to(swivelAt(off) + reach * 0.16, 13, dt) + Math.sin(time * 0.83 + this.side * 2) * 0.006 + this.wristLag.to(state.shake[1] * 6, 26, dt);
     solveElbow(this.sh, this.wr, sw, this.el);
     if (fr > 0) { // blend the elbow from its place at the wheel to where the target wants it, at constant bone lengths

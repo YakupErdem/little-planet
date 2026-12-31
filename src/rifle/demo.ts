@@ -14,6 +14,6 @@ export async function createRifleDemo(): Promise<Asset> {
     const h = location.hash, m = /wet=([\d.]+)/.exec(h); RU.wet.value = m ? Number(m[1]) : 0; RU.flow.value.set(0, -f.time * 6, 0); const q = /hold=([-\d.,]+)/.exec(h); arms.object.visible = !!q; if (!q) return;
     const [x, y, z, p, w, l] = q[1]!.split(',').map(Number) as [number, number, number, number, number, number], D = Math.PI / 180; r.object.position.set(x, 1.33 + y, 0.4 + z); r.object.rotation.set(p * D, w * D, l * D, 'YXZ'); r.object.updateMatrix(); hash = h; void hash;
     pose.weight = 1; const L = (/L=(\w+)/.exec(h)?.[1] ?? 'fore') as keyof typeof GRIPS, R = (/R=(\w+)/.exec(h)?.[1] ?? 'hold') as keyof typeof GRIPS; place(pose.hands[0], 0, r.object.matrix, grips[L]); place(pose.hands[1], 1, r.object.matrix, grips[R]); pose.hands[0].pole.set(-0.45, -1, 0.1); pose.hands[1].pole.set(-0.75, -1, 0.25);
-    arms.pose(state, Math.max(0.001, f.time - last), f.time, pose); last = f.time;
+    arms.holding(!/wheelhands/.test(location.hash)); arms.pose(state, Math.max(0.001, f.time - last), f.time, pose); last = f.time;
   } };
 }

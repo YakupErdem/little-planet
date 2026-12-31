@@ -1,6 +1,6 @@
 /** Signed-distance model of the gripping left hand and forearm (millimetres, hand space). Used only by bake.ts. */
 import { perlin, smoothstep } from '../../core/noise.ts';
-import { B, fingers, nailHeight, nailOutline, nails, rest, rimDist, RIM_r, thumb, TWIST_T, type Finger } from './hand.ts';
+import { B, fingers, nailHeight, nailOutline, nails, onWheel, rest, solid, thumb, TWIST_T, type Finger } from './hand.ts';
 import { add, cross, dot, len, lerp, mul, norm, perp, sub, type RV, type V } from './vec.ts';
 
 export type F = (x: number, y: number, z: number) => number;
@@ -57,22 +57,27 @@ export function buildField(seed: number, watchT = 0): HandField {
   const thenar = egg(add(lerp(thumb.j[0], thumb.j[1], 0.42), thN, 5), thDir, thN, 28, 12, 13.5);
   const hypo = egg([36, -11, -19], X, Y, 30, 13, 13);
   const carpal = egg([2, -1, 0], perp(add(X, axis, -1), Y), Y, 27, 18.5, 28.5);
-  const thMeta = cone(thumb.j[0], thumb.j[1], 12.5, 10.4);
+  const thMeta = cone(thumb.j[0], thumb.j[1], 12.5, onWheel ? 10.4 : 9.3);
   const inter = egg([58, -4, 33], norm(sub(add(thumb.j[1], [22, 6, -8]), [30, -2, 22])), perp(Y, norm(sub(add(thumb.j[1], [22, 6, -8]), [30, -2, 22]))), 25, 8.2, 11);
+  const wa = add(lerp(I.j[0], I.j[1], 0.16), [0, -5.5, 3.2]), wb = add(lerp(thumb.j[1], thumb.j[2], 0.12), mul(norm(sub(wa, thumb.j[1])), 4.5)), edge = (t: number, sag: number): V => add(lerp(wa, wb, t), norm(sub([24, -4, 16], lerp(wa, wb, 0.5))), sag * 4 * t * (1 - t));
+  /** the fold between thumb and forefinger: a sheet of muscle that hangs from the wrist to a hollow free edge */
+  const fan = union([0.08, 0.3, 0.52, 0.74, 0.94].map((t) => cone(lerp([27, 0, 14], [24, -7, 20], t), edge(t, 11), 9.4, 4.9 + 1.1 * Math.abs(t - 0.5))), 7);
   const web1 = chain([[[84, -7, 33], 5], [[67, -8.5, 40], 4.6], [add(thumb.j[1], [4, 2, -5]), 6]], 5);
   const heads = fingers.map((f, i) => ball(add(f.j[0], [0.4, 1.4, 0]), [9.6, 10.1, 9.5, 8.7][i]!));
   const webs = [0, 1, 2].map((i) => { const a = fingers[i]!, b = fingers[i + 1]!, p = lerp(a.j[0], a.j[1], 0.36), q = lerp(b.j[0], b.j[1], 0.36), c = lerp(p, q, 0.5); return cone(add(lerp(a.j[0], b.j[0], 0.5), [0, -5, 0]), add(c, [-1.5, -2.5, 0]), 7, 5.2); });
   // extensor tendons: low ridges fanning from the wrist to each knuckle
   const tendons = fingers.map((f, i) => chain([[[4, 14.4, [4, 2, -1, -6][i]!], 1.6], [add(lerp(base[i]!, f.j[0], 0.45), [0, 8.4, [-2, 0, 0.5, 1.5][i]!]), 1.9], [add(f.j[0], [-7, 8.4, 0]), 2.5], [add(f.j[0], [2, 9.6, 0]), 2.4]], 3));
-  const extPoll = chain([[[2, 9, 17], 2.2], [add(thumb.j[0], [6, 11, 6]), 2.3], [add(thumb.j[1], add(mul(thumb.nail, 9.4), [-4, 0, -1])), 2.2]], 3);
+  const extPoll = chain([[[2, 9, 17], 2.2], [add(thumb.j[0], [6, 11, 6]), 2.3], [add(thumb.j[1], mul(perp(thumb.nail, norm(sub(thumb.j[1], thumb.j[0]))), onWheel ? 9.4 : 7.6)), 2.2], ...(onWheel ? [] : [[add(lerp(thumb.j[1], thumb.j[2], 0.55), mul(perp(thumb.nail, norm(sub(thumb.j[2], thumb.j[1]))), 6.4)), 2] as [V, number]])], 3);
   const slab = union(meta, 11), palmPads = union([...pads, hypo], 12), headU = union(heads, 3.5);
+  const valleys = [0, 1, 2].map((i) => chain([[add(lerp(fingers[i]!.j[0], fingers[i + 1]!.j[0], 0.5), [5, 14.6, 0]), 4.6], [add(lerp(fingers[i]!.j[0], fingers[i + 1]!.j[0], 0.5), [-9, 14.4, 0]), 4], [add(lerp(fingers[i]!.j[0], fingers[i + 1]!.j[0], 0.5), [-27, 14.8, 0]), 2.6]], 3));
   const handCore: F = (x, y, z) => {
     let d = smin(slab(x, y, z), palmPads(x, y, z), 10);
     d = smin(d, carpal(x, y, z), 14);
     d = smin(d, headU(x, y, z), 4);
     d = smin(d, smin(thMeta(x, y, z), thenar(x, y, z), 8), 11);
-    d = smin(d, inter(x, y, z), 8); d = smin(d, web1(x, y, z), 9);
+    if (onWheel) { d = smin(d, inter(x, y, z), 8); d = smin(d, web1(x, y, z), 9); } else d = smin(d, fan(x, y, z), 8);
     for (const w of webs) d = smin(d, w(x, y, z), 5);
+    if (!onWheel && y > 0) for (const v of valleys) d = smax(d, -v(x, y, z), 4.5);
     for (const t of tendons) d = smin(d, t(x, y, z), 3.4);
     return smin(d, extPoll(x, y, z), 3.4);
   };
@@ -105,20 +110,21 @@ export function buildField(seed: number, watchT = 0): HandField {
     const n1 = cross(d1, ax), n2 = cross(d2, ax), n3 = cross(d3, ax); // dorsal normals
     const L1 = len(sub(b, a)), L2 = len(sub(c, b)), out1 = norm(add(n1, n2)), out2 = norm(add(n2, n3));
     void i;
-    const prox = smin2(cone(add(a, n1, -0.6), add(b, n1, 0), r0 * 0.99, r1 * 0.95), egg(add(lerp(a, b, 0.52), n1, -2.4), d1, n1, L1 * 0.46, r0 * 0.84, r0 * 0.98), 4);
-    const pip = [-1, 1].map((s) => ball(add(add(b, ax, s * r1 * 0.3), out1, r1 * 0.06), r1 * 0.74));
-    const pipTop = ball(add(b, out1, r1 * 0.05), r1 * 0.9);
-    const mid = union([cone(add(b, n2, 0.2), c, r1 * 0.93, r2 * 0.97), egg(add(lerp(b, c, 0.52), n2, -1.8), d2, n2, L2 * 0.52, r2 * 0.94, r1 * 1.0), ...pip, pipTop], 5);
-    const dip = [-1, 1].map((s) => ball(add(add(c, ax, s * r2 * 0.24), out2, 0), r2 * 0.78));
-    const dist = union([cone(c, t, r2 * 0.88, r3 * 0.9), egg(add(lerp(c, t, 0.74), n3, -1.1), d3, n3, 13.2, r3 * 0.93, r3 * 1.1), ...dip], 4.5);
+    const wheel = onWheel, W = (k: number, v: number) => (wheel ? k : v);
+    const prox = smin2(wheel ? cone(add(a, n1, -0.6), add(b, n1, 0), r0 * 0.99, r1 * 0.95) : chain([[add(a, n1, -0.4), r0 * 0.98], [add(lerp(a, b, 0.56), n1, 0.3), r1 * 0.95], [add(b, n1, -0.2), r1 * 0.9]], 3), egg(add(lerp(a, b, 0.46), n1, -2.7), d1, n1, L1 * 0.42, r0 * 0.8, r0 * W(0.98, 0.93)), 4);
+    const pip = [-1, 1].map((s) => ball(add(add(b, ax, s * r1 * W(0.3, 0.33)), out1, r1 * W(0.06, 0.05)), r1 * W(0.74, 0.68)));
+    const pipTop = ball(add(b, out1, r1 * W(0.05, -0.02)), r1 * W(0.9, 0.87));
+    const mid = union([wheel ? cone(add(b, n2, 0.2), c, r1 * 0.93, r2 * 0.97) : chain([[add(b, n2, 0.1), r1 * 0.89], [add(lerp(b, c, 0.55), n2, 0.3), r2 * 1.0], [c, r2 * 0.9]], 3), egg(add(lerp(b, c, 0.5), n2, -2), d2, n2, L2 * 0.46, r2 * 0.9, r1 * W(1, 0.9)), ...pip, pipTop], 5);
+    const dip = [-1, 1].map((s) => ball(add(add(c, ax, s * r2 * W(0.24, 0.27)), out2, W(0, 0.1)), r2 * W(0.78, 0.7)));
+    const dist = union([cone(c, t, r2 * 0.88, r3 * 0.9), egg(add(lerp(c, t, W(0.74, 0.62)), n3, W(-1.1, -1.5)), d3, n3, W(13.2, 12.6), r3 * W(0.93, 0.88), r3 * W(1.1, 1.04)), ...dip], 4.5);
     const proxF: F = (x, y, z) => smin(prox(x, y, z), pipTop(x, y, z), 4), rest2: F = (x, y, z) => smin(mid(x, y, z), dist(x, y, z), 3);
     return { proxF, rest2, all: ((x, y, z) => smin(proxF(x, y, z), rest2(x, y, z), 2.6)) as F, c: lerp(a, c, 0.5), rad: L1 + 26 };
   });
   const th = (() => {
     const [a, b, c, t] = thumb.j, [, r1, r2, r3] = thumb.r, d2 = norm(sub(c, b)), d3 = norm(sub(t, c)), n = thumb.nail, n2 = perp(n, d2), n3 = perp(n, d3), w2 = cross(d2, n2), w3 = cross(d3, n3);
-    const mcpB = [-1, 1].map((s) => ball(add(add(b, w2, s * 3.4), n2, 0.6), 8.6));
+    const mcpB = [-1, 1].map((s) => ball(add(add(b, w2, s * 3.4), n2, onWheel ? 0.6 : -1.3), onWheel ? 8.6 : 7.1));
     const prox = union([cone(b, c, r1 * 0.92, r2 * 0.84), egg(add(lerp(b, c, 0.5), n2, -2.6), d2, n2, 17, 7.8, 10), ...mcpB], 5);
-    const ipB = [-1, 1].map((s) => ball(add(add(c, w3, s * 3.5), n3, 0.7), 7.4));
+    const ipB = [-1, 1].map((s) => ball(add(add(c, w3, s * (onWheel ? 3.5 : 3.7)), n3, onWheel ? 0.7 : 0.2), onWheel ? 7.4 : 6.6));
     const dist = union([cone(c, t, 8.6, r3 * 0.86), egg(add(lerp(c, t, 0.62), n3, -1.6), d3, n3, 17.5, 7.6, 10.6), egg(add(lerp(c, t, 0.9), n3, -0.5), d3, n3, 11.5, 7, 9.4), ...ipB], 3.6);
     void a; void r3;
     return { prox, dist, all: ((x, y, z) => smin(prox(x, y, z), dist(x, y, z), 4)) as F };
@@ -151,6 +157,8 @@ export function buildField(seed: number, watchT = 0): HandField {
     ...fingers.flatMap((f) => { const d1 = norm(sub(f.j[1], f.j[0])), d2 = norm(sub(f.j[2], f.j[1])), d3 = norm(sub(f.j[3], f.j[2])), a = norm(add(d1, d2)), b = norm(add(d2, d3)); return [jointGroove(f.j[1], a, cross(a, f.axis), [-5.5, -2.6, 0, 2.6, 5.4], 0.2, 9), jointGroove(f.j[2], b, cross(b, f.axis), [-2.6, -0.6, 1.5], 0.24, 7)]; }),
   ];
 
+  if (!onWheel) for (const f of fingers) { const d1 = norm(sub(f.j[1], f.j[0])), d2 = norm(sub(f.j[2], f.j[1])), d3 = norm(sub(f.j[3], f.j[2])), a = norm(add(d1, d2)), b = norm(add(d2, d3)); grooves.push(jointGroove(lerp(f.j[0], f.j[1], 0.4), d1, cross(f.axis, d1), [-1.2, 1.6], 0.6, 9), jointGroove(f.j[1], a, cross(f.axis, a), [-1.6, 1.4], 0.75, 9), jointGroove(f.j[2], b, cross(f.axis, b), [0], 0.7, 8)); }
+  if (!onWheel) grooves.push(jointGroove(thumb.j[2], thMid, mul(perp(thumb.nail, thMid), -1), [-1.4, 1.3], 0.7, 10));
   const fingerCut = (i: number, d: number, D: number[], thAll: number) => { let o = i === 0 ? thAll : 1e9; for (let j = 0; j < 4; j++) if (j !== i && D[j]! < o) o = D[j]!; return smax(d, (d - o) * 0.5 + GAP, 1.1); };
   const D = [0, 0, 0, 0], P = [0, 0, 0, 0], Q = [0, 0, 0, 0];
   const bareHand: F = (x, y, z) => {
@@ -202,7 +210,9 @@ export function buildField(seed: number, watchT = 0): HandField {
     d -= perlin(x * 0.034 + seed * 3.7, y * 0.034, z * 0.034) * 0.22 + perlin(x * 0.11, y * 0.11 + seed, z * 0.11) * 0.16;
     d -= vein(x, y, z) * 0.78;
     if (watchT > 0 && x < 10) { const q = Math.abs(x * axis[0] + y * axis[1] + z * axis[2] - watchT); d += 0.4 * smoothstep(10.5, 7, q) - 0.12 * Math.exp(-(((q - 11.5) / 2.4) ** 2)); }
-    return x > 40 ? smax(d, RIM_r - rimDist([x, y, z]), 1.4) : d;
+    if (onWheel) return x > 40 ? smax(d, -solid([x, y, z]), 1.4) : d;
+    // flesh gives way: flat where it presses, swollen in a rim round the pressed spot
+    if (x < -30 || d > 6) return d; const o = solid([x, y, z]); if (o > 9) return d; const press = smoothstep(3.2, 0.2, bareHand(x, y, z) + Math.max(0, o) * 0.6); return smax(d - 0.55 * press * Math.exp(-(((o - 1.5) / 1.5) ** 2)), 0.12 - o, 0.9);
   };
   return { f, base: bareHand, fingerD: parts.map((p) => p.all), fingerP: parts.map((p) => p.proxF), fingerQ: parts.map((p) => p.rest2), thumbD: th.all, palm, vein };
 }
@@ -214,7 +224,7 @@ export function skinWeights(h: HandField, p: RV, out: Float32Array) {
   out.fill(0);
   const [x, y, z] = p, t = dot(p, axis);
   // wrist and forearm twist
-  const bis = norm(sub([1, 0, 0], axis)), w = smoothstep(-20, 20, dot(p, bis));
+  const bis = norm(sub([1, 0, 0], axis)), w = onWheel ? smoothstep(-20, 20, dot(p, bis)) : smoothstep(-40, 26, dot(p, bis));
   if (w < 1) {
     const [tc, tb, ta] = TWIST_T, r = 1 - w;
     if (t <= tc) out[B.foreC]! += r; else if (t <= tb) { const k = (t - tc) / (tb - tc); out[B.foreC]! += r * (1 - k); out[B.foreB]! += r * k; } else { const k = Math.min(1, (t - tb) / (ta - tb)); out[B.foreB]! += r * (1 - k); out[B.foreA]! += r * k; }

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { clamp, fbm, perlin, smoothstep } from '../../core/noise.ts';
-import { fingers, nailOutline, nails, rimDist, RIM_r, thumb } from './hand.ts';
+import { fingers, nailOutline, nails, onWheel, solid, thumb } from './hand.ts';
 import { CUFF_T, MAGIC, PROF, WATCH_T, type ArmHeader } from './layout.ts';
 import { compact, gradient, largest, project, surfaceNets } from './mesher.ts';
 import { armPt, armCoord, axis, buildField, distSeg, dorsal, foreLen, skinWeights } from './sdf.ts';
@@ -14,7 +14,8 @@ await MeshoptSimplifier.ready;
 const chunks: Uint8Array[] = [], headers: ArmHeader[] = [];
 const push = (a: ArrayBufferView) => { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), n = new Uint8Array(Math.ceil(b.length / 4) * 4); n.set(b); chunks.push(n); };
 
-for (const side of [0, 1]) {
+const only = process.argv.indexOf('--side'), name = only > 0 ? process.argv[only + 2]! : 'arms';
+for (const side of only > 0 ? [+process.argv[only + 1]!] : [0, 1]) {
   const t0 = performance.now(), log = (s: string) => console.log(`arm ${side} ${((performance.now() - t0) / 1000).toFixed(1)}s ${s}`);
   const field = buildField(side ? 5.3 : 1.7, side ? 0 : WATCH_T), f = field.f;
   const END = CUFF_T + 42; // skin continues a little way under the cuff
@@ -34,7 +35,7 @@ for (const side of [0, 1]) {
 
   const n = pos.length / 3, P = new Int16Array(n * 4), Nn = new Int16Array(n * 4), J = new Uint8Array(n * 4), W = new Uint8Array(n * 4), col = new Uint8Array(n * 4), inf = new Uint8Array(n * 4), w = new Float32Array(21);
   const dirs: V[] = []; for (let i = 0; i < 26; i++) { const z = Math.sqrt((i + 0.5) / 26), r = Math.sqrt(1 - z * z), a = i * 2.39996; dirs.push([r * Math.cos(a), r * Math.sin(a), z]); }
-  const occ = (x: number, y: number, z: number) => Math.min(f(x, y, z), x > 30 ? rimDist([x, y, z]) - RIM_r : 1e9);
+  const occ = (x: number, y: number, z: number) => Math.min(f(x, y, z), x > (onWheel ? 30 : -20) ? solid([x, y, z]) : 1e9);
   const joints = [
     ...fingers.flatMap((q) => [[q, 0], [q, 1], [q, 2]] as const).map(([q, k]) => ({ c: q.j[k]!, d0: k === 0 ? ([1, 0, 0] as V) : norm(sub(q.j[k]!, q.j[k - 1]!)), d1: norm(sub(q.j[k + 1]!, q.j[k]!)), ax: q.axis, r: q.r[k]!, k })),
     ...[1, 2].map((k) => { const d0 = norm(sub(thumb.j[k]!, thumb.j[k - 1]!)), d1 = norm(sub(thumb.j[k + 1]!, thumb.j[k]!)), m = norm(add(d0, d1)); return { c: thumb.j[k]!, d0, d1, ax: cross(perp(thumb.nail, m), m).map((v) => -v) as V, r: thumb.r[k]!, k }; }),
@@ -92,4 +93,4 @@ for (const side of [0, 1]) {
 }
 const head = new TextEncoder().encode(JSON.stringify(headers)), pad = Math.ceil(head.length / 4) * 4, hb = new Uint8Array(8 + pad).fill(32); new DataView(hb.buffer).setUint32(0, MAGIC, true); new DataView(hb.buffer).setUint32(4, pad, true); hb.set(head, 8);
 const out = resolve(import.meta.dirname, '../../../public/baked'); mkdirSync(out, { recursive: true });
-const all = Buffer.concat([hb, ...chunks]); writeFileSync(`${out}/arms.bin`, all); console.log('arms.bin', (all.length / 1024) | 0, 'KB');
+const all = Buffer.concat([hb, ...chunks]); writeFileSync(`${out}/${name}.bin`, all); console.log(name, (all.length / 1024) | 0, 'KB');

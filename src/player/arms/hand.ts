@@ -64,11 +64,10 @@ function curl(m: RV, l: readonly number[], r: readonly number[], dev: number): F
   return { j: j as Finger['j'], r: r as unknown as Finger['r'], axis, flex: flex as Finger['flex'] };
 }
 
-/** Index, middle, ring, little. */
-export const fingers: Finger[] = FINGERS.map((f) => curl(f.m, f.l, f.r, f.dev));
+const wheelFingers: Finger[] = FINGERS.map((f) => curl(f.m, f.l, f.r, f.dev));
 
 /** Thumb: CMC, MCP, IP, tip-sphere centre. Pad rests on the driver-side face of the rim, pointing along it. */
-export const thumb = (() => {
+const wheelThumb = (() => {
   const cmc: V = [17, -11, 19], l1 = 46, l2 = 33, l3 = 20, r: Finger['r'] = [13, 10.6, 10.2, 8.2];
   const s = 66.5, c = rimAt(s), t = rimTangent(s), up = perp([0, 1, 0], t), back = norm(cross(t, up)); // back = towards the wrist
   const psi = 50 * DEG, side = back[0] < 0 ? back : mul(back, -1), n = add(mul(up, Math.cos(psi)), side, Math.sin(psi)); // rim surface normal under the pad
@@ -77,6 +76,25 @@ export const thumb = (() => {
   const pole = perp([-0.2, 0.75, 0.7], w), mcp = add(add(cmc, w, a), pole, h);
   return { j: [cmc, mcp, ip, tip] as [V, V, V, V], r, nail: n, reach: len(v) / (l1 + l2), bend: Math.acos(Math.min(1, dot(norm(sub(mcp, cmc)), norm(sub(ip, mcp))))) / DEG, bend2: Math.acos(Math.min(1, dot(norm(sub(ip, mcp)), d))) / DEG };
 })();
+
+// ---- the same hand closed round something else ---------------------------------------------------
+type Thumb = typeof wheelThumb; export type M4 = readonly number[];
+/** Rotation (quaternion) about a point, as 3x4 rows. */
+const about = (q: ArrayLike<number>, i: number, c: RV): number[] => { const x = q[i]!, y = q[i + 1]!, z = q[i + 2]!, w = q[i + 3]!, r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 0, 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 0, 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), 0]; for (let k = 0; k < 3; k++) r[k * 4 + 3] = c[k]! - (r[k * 4]! * c[0] + r[k * 4 + 1]! * c[1] + r[k * 4 + 2]! * c[2]); return r; };
+const mulM = (a: M4, b: M4): number[] => { const o: number[] = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o.push(a[r * 4]! * b[c]! + a[r * 4 + 1]! * b[4 + c]! + a[r * 4 + 2]! * b[8 + c]! + (c === 3 ? a[r * 4 + 3]! : 0)); return o; };
+const pointM = (m: M4, p: RV): V => [0, 1, 2].map((r) => m[r * 4]! * p[0] + m[r * 4 + 1]! * p[1] + m[r * 4 + 2]! * p[2] + m[r * 4 + 3]!) as V, dirM = (m: M4, p: RV): V => [0, 1, 2].map((r) => m[r * 4]! * p[0] + m[r * 4 + 1]! * p[1] + m[r * 4 + 2]! * p[2]) as V;
+/** Fifteen joint rotations (thumb first, as in gripData.ts) applied to the wheel grip: new joints, and where every phalanx went. */
+export function posed(q: ArrayLike<number>) {
+  const moved: number[][] = [], chain = (j: readonly V[], at: number) => { let M: number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]; const out: V[] = [j[0]!]; for (let k = 0; k < 3; k++) { M = mulM(M, about(q, (at * 3 + k) * 4, j[k]!)); moved.push(M); out.push(pointM(M, j[k + 1]!)); } return { j: out as [V, V, V, V], M }; };
+  const t = chain(wheelThumb.j, 0), th: Thumb = { ...wheelThumb, j: t.j, nail: norm(dirM(t.M, wheelThumb.nail)) };
+  return { thumb: th, fingers: wheelFingers.map((f, i): Finger => { const c = chain(f.j, i + 1); return { ...f, j: c.j, axis: norm(dirM(c.M, f.axis)) }; }), moved };
+}
+/** Set by bakeHands.ts before this module loads: the grip to model the hand in, and what it holds (signed distance in hand space, mm). */
+const bind = (globalThis as { __bind?: { q: number[]; solid: (p: RV) => number } }).__bind, own = bind ? posed(bind.q) : null;
+/** Index, middle, ring, little. */
+export const fingers: Finger[] = own?.fingers ?? wheelFingers, thumb: Thumb = own?.thumb ?? wheelThumb;
+/** Distance to what the hand holds. */
+export const solid: (p: RV) => number = bind?.solid ?? ((p) => rimDist(p) - RIM_r); export const onWheel = !bind;
 
 // ---- placement in the chassis -----------------------------------------------------------------
 const ct = Math.cos(S.tilt), st = Math.sin(S.tilt);
@@ -113,12 +131,13 @@ export const B = { upper: 0, elbow: 1, foreA: 2, foreB: 3, foreC: 4, hand: 5, th
 export const TWIST_T = [28, 128, 226] as const;
 export interface Nail { o: V; u: V; v: V; w: V; width: number; length: number; rw: number; ru: number; bone: number }
 /** Nail plate frames: origin on the plate centre line at the free edge, u distal, v outward, w lateral. */
-export const nails: Nail[] = [thumb, ...fingers].map((f, i) => {
+export const nailsOf = (thumb: Thumb, fingers: Finger[]): Nail[] => [thumb, ...fingers].map((f, i) => {
   const u = norm(sub(f.j[3], f.j[2])), v = i === 0 ? perp(thumb.nail, u) : norm(cross(u, fingers[i - 1]!.axis)), w = norm(cross(u, v));
   const width = [13.8, 11, 11.6, 10.7, 9][i]!, length = [14, 11.6, 12.2, 11.4, 9.6][i]!, r = f.r[3], L = len(sub(f.j[3], f.j[2]));
   const vv = dot(v, i === 0 ? thumb.nail : [0, 0, 0]) < 0 ? mul(v, -1) : v;
   return { o: add(add(f.j[2], u, L + r * 0.62), vv, r * (i === 0 ? 0.86 : 0.88)), u, v: vv, w, width, length, rw: width * (i === 0 ? 0.8 : 0.66), ru: i === 0 ? 46 : 30, bone: i === 0 ? B.thumb + 2 : B.finger + (i - 1) * 3 + 2 };
 });
+export const nails = nailsOf(thumb, fingers);
 /** Plate height above the nail frame plane. a = distance back from the free edge, w = lateral offset. */
 export const nailHeight = (n: Nail, a: number, w: number) => Math.sqrt(Math.max(0.5, n.rw * n.rw - w * w)) - n.rw - ((a - n.length * 0.55) ** 2 - (n.length * 0.55) ** 2) / (2 * n.ru) ;
 /** Signed distance to the plate outline (negative inside). Open at the free edge. */
