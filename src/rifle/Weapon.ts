@@ -15,8 +15,9 @@ import type { GripName } from './gripData.ts';
 import type { Rifle } from './index.ts';
 import { ARM } from '../player/arms/live.ts';
 import { RU } from './materials.ts';
+import { Carry, Recoil } from './layers.ts';
 import { Sway, SwayQ, SwayV, Track, type Clip, type T3 } from './motion.ts';
-import { MUZZLE, OCULAR, PORT, SCOPE_Y } from './shape.ts';
+import { KNOB, MUZZLE, OCULAR, PORT, SCOPE_Y } from './shape.ts';
 
 export type WeaponState = 'holstered' | 'drawing' | 'idle' | 'walking' | 'running' | 'crouching' | 'aiming' | 'firing' | 'reloading' | 'inspecting' | 'lowered' | 'putting away';
 export interface Shot { from: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3; aimed: boolean }
@@ -25,7 +26,7 @@ const HAND = new THREE.Vector3(0, -0.052, 0.062), RELIEF = 0.092, CAP = 5;
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion }
 const pose = (at: T3, rot: T3): Pose => ({ p: V().set(at[0], at[1], at[2]), q: Q().setFromEuler(new THREE.Euler(rot[0] * D, rot[1] * D, rot[2] * D, 'YXZ')) });
 /** Where the right hand is, and how the rifle points. */
-const REST = pose([0.13, -0.175, -0.36], [8, 14, -20]), RUN = pose([0.1, -0.265, -0.225], [31, 50, -14]), LOW = pose([0.098, -0.262, -0.262], [-20, 24, -10]), CLOSE = pose([0.115, -0.245, -0.225], [46, 18, -6]), CROUCH = pose([0.108, -0.222, -0.258], [2, 5, -3]), AIM: Pose = { p: V().set(0, -SCOPE_Y / 1000 + HAND.y, -OCULAR.z / 1000 - RELIEF + HAND.z), q: Q() };
+const REST = pose([0.125, -0.176, -0.322], [8, 13, -18]), RUN = pose([0.1, -0.265, -0.225], [31, 50, -14]), LOW = pose([0.098, -0.262, -0.262], [-20, 24, -10]), CLOSE = pose([0.115, -0.245, -0.225], [46, 18, -6]), CROUCH = pose([0.108, -0.222, -0.258], [2, 5, -3]), AIM: Pose = { p: V().set(0, -SCOPE_Y / 1000 + HAND.y, -OCULAR.z / 1000 - RELIEF + HAND.z), q: Q() };
 
 interface Hand { g: Grip; from: Grip; to: Grip; name: GripName; t: number; dur: number; s0: number; s1: number; slide: number; k: number; kTo: number; swivel: number; lift: number; part0: number; part: number }
 const newHand = (n: GripName): Hand => ({ g: blankGrip(), from: blankGrip(), to: grips[n], name: n, t: 1, dur: 1, s0: 0, s1: 0, slide: 0, k: 0, kTo: 0, swivel: 0, lift: 0, part0: 0, part: 0 });
@@ -40,7 +41,7 @@ export class Weapon {
   private hands = [newHand('fore'), newHand('hold')] as const;
   private boltUp = new Sway(); private boltBack = new Sway(); private boltTo = [0, 0]; private mag = 0; private magTo = 0; private magV = 0; private trig = new Sway();
   private kRun = new Sway(); private kLow = new Sway(); private kClose = new Sway(); private kCrouch = new Sway(); private kAim = new Sway();
-  private pos = new SwayV(); private rot = new SwayQ(); private lag = new SwayV(); private lagT = V(); private bobA = 0; private recP = new Sway(); private recZ = new Sway(); private recR = new Sway(); private kick = new Sway(); private kickY = new Sway(); private shift = new SwayV(); private headS = new SwayV(); private shake = new Sway();
+  private pos = new SwayV(); private rot = new SwayQ(); private lag = new SwayV(); private lagT = V(); private lagP = new SwayV(); readonly carry = new Carry(); readonly rec = new Recoil(); private brace0 = 0; private shift = new SwayV(); private headS = new SwayV(); private shake = new Sway();
   private prevYaw = 0; private prevPitch = 0; private a = V(); private b = V(); private c = V(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private q = Q(); private q1 = Q(); private q2 = Q(); private qBody = Q(); private m = new THREE.Matrix4(); private inv = new THREE.Matrix4(); private eF = V(); private qF = Q(); private tp = V(); private tq = Q(); private glint = V(); private freeX = 0.2; private freeY = 0; private freeZ = 0; private fx = new Sway(); private fy = new Sway(); private fz = new Sway(); private slung = new THREE.Matrix4(); private held = new THREE.Matrix4(); readonly matrix = new THREE.Matrix4(); readonly world = new THREE.Matrix4(); private parts = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] as const; private g = blankGrip(); private seen = 0; private wetness = 0; private rare = 0;
   /** Shallow focus for the camera: strength and distance. */ dof = 0; focus = 0.4; private dofS = new Sway(); private focS = new Sway(0.4); /** 0..1: looking through the sight */ sight = 0;
   /** field of view he wants */ lens = 62;
@@ -49,6 +50,7 @@ export class Weapon {
   /** may he shoot now? (set by the game) */ blocked = false;
   constructor(rifle: Rifle, walker: Walker) { this.rifle = rifle; this.walker = walker; rifle.object.matrixAutoUpdate = false; rifle.bolt.matrixAutoUpdate = rifle.magazine.matrixAutoUpdate = rifle.trigger.matrixAutoUpdate = false; for (const c of [...Object.values(INSPECT), draw, reload, FREE]) this.tracks.set(c, new Track(c)); this.pos.snap(REST.p); this.rot.snap(REST.q); }
 
+  /** heat of the barrel 0..1 */ get warmth() { return RU.heat.value as number; } muzzle(out: THREE.Vector3) { return out.set(0, 0, MUZZLE[2] / 1000).applyMatrix4(this.world); }
   get armed() { return this.out > 0; } get busy() { return this.act !== 'none'; } get inHand() { return this.act !== 'draw' && this.act !== 'stow' && this.out >= 1; }
   get state(): WeaponState {
     if (this.act === 'draw') return 'drawing'; if (this.act === 'stow') return 'putting away'; if (this.out <= 0) return 'holstered'; if (this.act === 'inspect') return 'inspecting'; if (this.act === 'reload') return 'reloading'; if (this.act === 'cycle' || this.firedT < 0.2) return 'firing'; if (this.kAim.x > 0.5) return 'aiming'; if (this.lowered) return 'lowered';
@@ -69,7 +71,7 @@ export class Weapon {
     if (this.guard(this.walker.eye, V().set(0, 0, -1).applyQuaternion(this.walker.eyeQuat))) { this.lowered = true; this.wantAim = false; this.cue('cloth', 0.6); this.onGuard(); return false; }
     this.firedT = 0; if (!this.endless) this.ammo--; this.onAmmo(); const w = this.walker, aimed = this.kAim.x > 0.8, m = V().set(0, 0.0, MUZZLE[2] / 1000).applyMatrix4(this.world), dir = V().set(0, 0, -1).applyQuaternion(w.eyeQuat);
     if (!aimed) { const s = 0.011 * (1 - this.kAim.x) * (1 + w.speed); dir.x += (Math.random() - 0.5) * s; dir.y += (Math.random() - 0.5) * s; dir.z += (Math.random() - 0.5) * s; dir.normalize(); }
-    const k = lerp(1, 0.62, this.kAim.x); this.recZ.v += 2.6 * k; this.recP.v += 3.1 * k; this.recR.v += (Math.random() - 0.35) * 2 * k; this.kick.v += 0.62 * lerp(1, 0.55, this.kAim.x); this.kickY.v += (Math.random() - 0.5) * 0.26; this.trig.v = 40; RU.heat.value = Math.min(1, (RU.heat.value as number) + 0.35);
+    this.rec.shot(clamp(this.kAim.x, 0, 1)); this.trig.v = 52; RU.heat.value = Math.min(1, (RU.heat.value as number) + 0.35);
     this.onShot({ from: w.eye.clone(), dir, muzzle: m, aimed }); this.start('cycle', cycle); return true;
   }
   reload() { if (!this.inHand || this.act === 'reload' || (this.ammo >= CAP && !this.endless)) return; if (this.act === 'inspect') this.cancel(); if (this.act === 'cycle') return void (this.queued = true); this.start('reload', reload); }
@@ -99,7 +101,7 @@ export class Weapon {
 
   /** Before the eyes and arms of the walker are final. `dt` is zero while the world stands still. */
   update(dt: number) {
-    const w = this.walker, H = this.hands; const r = this.rifle;
+    const w = this.walker, H = this.hands, r = this.rifle;
     if (w.seated) { if (this.out > 0) this.reset(); r.object.visible = false; w.armed = w.brace = 0; this.lens = w.lens = 62; this.dof = this.sight = 0; RU.pupil.value = 0; w.headLean = 0; return; }
     r.object.visible = w.mode !== 'exit' || w.climb > 0.5; if (w.mode === 'enter' && w.climb < 0.8) r.object.visible = false;
     if (!w.onFoot && this.out > 0 && this.act !== 'stow') this.stow();
@@ -128,15 +130,16 @@ export class Weapon {
     const stiff = lerp(this.act === 'inspect' || ck > 0.3 ? 13 : 15, 26, aim); this.pos.to(P, stiff, lerp(0.78, 0.95, aim), h); this.rot.to(R, stiff * 0.88, lerp(0.72, 0.95, aim), h); if (this.pos.x.distanceToSquared(P) > 1) { this.pos.snap(P); this.rot.snap(R); }
     const yaw = w.lookYaw, dy = Math.atan2(Math.sin(yaw - this.prevYaw), Math.cos(yaw - this.prevYaw)) / h, dp = (w.lookPitch - this.prevPitch) / h; this.prevYaw = yaw; this.prevPitch = w.lookPitch; const la = lerp(0.02, 0.0045, aim) * (1 - 0.6 * ck);
     if (dt > 0) this.lag.to(this.lagT.set(clamp(-dp, -5, 5) * la, clamp(-dy, -6, 6) * la, clamp(dy, -6, 6) * la * 0.8), 10, 0.55, h);
-    this.recP.to(0, 15, 0.52, h); this.recZ.to(0, 19, 0.6, h); this.recR.to(0, 13, 0.45, h); this.kick.to(0, 11, 0.8, h); this.kickY.to(0, 10, 0.75, h); this.shake.to(0, 30, 0.3, h);
-    const T = U.time.value as number, ph = w.phase01 * Math.PI * 2, sp = w.speed, rn = w.runK01, amp = smooth(sp, 0.1, 1.2) * lerp(1, 0.16, aim) * (1 - 0.45 * ck); this.bobA += (amp - this.bobA) * (1 - Math.exp(-h * 7)); const bA = this.bobA, br = Math.sin(w.pose.breath * 1.45 + 0.1), bd = w.pose.breathDepth, calm = lerp(1, 0.33, aim), gust = gustAt(w.pos, T);
+    this.shake.to(0, 30, 0.3, h); this.rec.step(h); const rc = this.rec, cy = this.carry, calm = lerp(1, 0.33, aim), T = U.time.value as number;
+    if (dt > 0) { cy.step({ dt: h, aim, run: this.kRun.x, clip: ck, speed: w.speed, phase: w.phase01, steps: w.steps, stepSide: w.stepSide, stepForce: w.stepForce, breath: w.pose.breath, depth: w.pose.breathDepth, gust: gustAt(w.pos, T), idle: this.act === 'none' && this.out >= 1, turn: dy }); this.lagP.to(this.lagT.set(clamp(dy, -6, 6) * 0.0058, clamp(-dp, -5, 5) * 0.0044, 0).multiplyScalar(calm * calm * (1 - 0.6 * ck)), 8, 0.62, h); }
     this.shift.to(this.lagT.set(-w.accS01 * 0.0042 * calm, clamp(w.land01 * 0.34, -0.06, 0.03) * calm - clamp(w.air, 0, 0.3) * 0.06 * calm, clamp(w.accF01, -6, 6) * 0.0046 * calm), 9, 0.6, h);
-    const p = this.tp.copy(this.pos.x).add(this.shift.x); p.x += Math.sin(ph) * lerp(0.0055, 0.019, rn) * bA; p.y += Math.cos(ph * 2 + 0.5) * lerp(0.0042, 0.014, rn) * bA + br * 0.0016 * bd * calm + this.recP.x * 0.05; p.z += this.recZ.x * lerp(1, 0.62, aim) + Math.sin(ph * 2) * 0.003 * bA;
-    this.tq.setFromEuler(this.e.set(this.lag.x.x + this.recP.x + (br * 0.0042 * bd + Math.sin(T * 0.71) * 0.0032 + Math.sin(T * 1.63 + 1) * 0.0012) * calm * lerp(1, 0.16, aim) + Math.cos(ph * 2) * 0.006 * bA, this.lag.x.y + (Math.sin(T * 0.53 + 2) * 0.0038 + Math.sin(T * 1.19) * 0.0014 + Math.sin(T * 2.3) * gust * 0.0016) * calm * lerp(1, 0.16, aim) + Math.sin(ph) * lerp(0.007, 0.05, rn) * bA, this.lag.x.z + this.recR.x + this.shake.x + Math.sin(ph + 0.6) * lerp(0.008, 0.045, rn) * bA - this.shift.x.x * 1.4));
+    // changing from one hold to another, the weight swings: it dips on the way and rolls into the shoulder
+    const sw = clamp(this.kAim.v, -7, 7) * (1 - ck), p = this.tp.copy(this.pos.x).add(this.shift.x).add(this.lagP.x).add(cy.p); p.y += rc.r.x * lerp(0.17, 0.035, aim) - Math.abs(sw) * 0.0032 * (1 - aim); p.x += rc.r.y * lerp(-0.12, -0.02, aim); p.z += rc.back * lerp(1, 0.66, aim) + rc.shoulder * 0.35;
+    this.tq.setFromEuler(this.e.set(this.lag.x.x + rc.r.x + cy.r.x - Math.abs(sw) * 0.006 * (1 - aim), this.lag.x.y + rc.r.y + cy.r.y, this.lag.x.z + rc.r.z + this.shake.x + cy.r.z - this.shift.x.x * 1.4 + sw * 0.011 * (1 - aim)));
     const rq = this.q.copy(this.tq).multiply(this.rot.q);
     // ---- frame of the eyes in figure space ----
     w.headLean = aim * (1 - ck); // cheek to the stock
-    w.brace += (lerp(-0.36, 0.14, this.act === 'inspect' ? ck : 0) * w.armed - w.brace) * (1 - Math.exp(-h * 5));
+    this.brace0 += (lerp(-0.36, 0.14, this.act === 'inspect' ? ck : 0) * w.armed - this.brace0) * (1 - Math.exp(-h * 5)); w.brace = this.brace0 - rc.shoulder * 2.2 * w.armed; // the shoulder is pushed back
     const A = w.matrix, inv = this.inv.copy(A).invert(); this.qBody.setFromRotationMatrix(A).invert(); const follow = Math.max(aim, ck); this.a.crossVectors(w.look, w.up); this.q1.setFromRotationMatrix(this.m.makeBasis(this.a, w.up, this.lagT.copy(w.look).negate())).multiply(this.q2.setFromAxisAngle(this.lagT.set(1, 0, 0), w.lookPitch * (w.lookPitch < 0 ? 0.5 : 0.78))); this.q1.slerp(w.eyeQuat, follow);
     this.eF.copy(w.eye).applyMatrix4(inv); this.qF.copy(this.qBody).multiply(this.q1);
     if (glint > 0.01) this.seekSun(glint, rq, inv, h); else this.glint.multiplyScalar(Math.exp(-h * 4)); if (this.glint.lengthSq() > 1e-9) rq.premultiply(this.q2.setFromEuler(this.e.set(this.glint.x, this.glint.y, this.glint.z)));
@@ -160,13 +163,17 @@ export class Weapon {
     if (this.act === 'inspect' || x.k > 0.99) { // fingers are never quite still
       const T = U.time.value as number, live = this.act === 'inspect' ? 1 : 0.45; this.g.f.set(g.f); this.g.p.copy(g.p); if (!i) this.g.p.z += this.front.x * 0.001 * this.foreK; this.g.q.copy(g.q); for (let f = 0; f < 5; f++) { const n = Math.max(0, Math.sin(T * (0.53 + f * 0.13) + f * 2.1 + i * 3) - 0.72) * 0.34 * live; if (n > 0) for (let j = f ? 0 : 1; j < (f ? 1 : 3); j++) { const at = (f * 3 + j) * 4; this.q1.fromArray(this.g.f, at); this.q2.setFromAxisAngle(this.a.set(0, 0, 1), n * (f ? 1 : 0.4)); this.q2.multiply(this.q1).toArray(this.g.f, at); } }
     } else { this.g.f.set(g.f); this.g.p.copy(g.p); if (!i) this.g.p.z += this.front.x * 0.001 * this.foreK; this.g.q.copy(g.q); }
+    if (i && x.name === 'fire' || i && this.trig.x > 0.02) this.curl(1, clamp(this.trig.x, 0, 1.2) * 0.2); // the finger is what moves the trigger
+    const sq = this.rec.squeeze * 0.05, re = this.carry.regrip * (this.act === 'none' ? 1 : 0); if (sq > 0.001) for (let f = i ? 2 : 1; f < 5; f++) this.curl(f, sq * (0.7 + 0.12 * f)); if (re > 0.01) for (let f = i ? 2 : 1; f < 5; f++) this.curl(f, -0.17 * Math.sin(Math.PI * clamp(re * 1.5 - (4 - f) * 0.16, 0, 1)));
     if (x.k <= 0) { o.hold = 0; return; }
     // a hand on a moving part goes with it
-    const part = x.part || x.part0, pk = x.part && x.part0 ? 1 : x.part ? s : 1 - s; this.m.copy(this.matrix); if (part && pk > 0) { this.parts[part as 1 | 2].decompose(this.a, this.q1, this.b); this.a.multiplyScalar(pk); this.q2.identity().slerp(this.q1, pk); this.m.multiply(this.held2.compose(this.a, this.q2, one)); }
+    const part = x.part || x.part0, pk = x.part && x.part0 ? 1 : x.part ? s : 1 - s; this.m.copy(this.matrix); if (part && pk > 0) { this.parts[part as 1 | 2].decompose(this.a, this.q1, this.b); this.q2.identity(); if (part === 1) { this.q2.slerp(this.q1, 0.38); this.a.add(this.b.set(...KNOB).multiplyScalar(0.001).applyQuaternion(this.q1)).sub(this.b.set(...KNOB).multiplyScalar(0.001).applyQuaternion(this.q2)); /* the knob rolls in the fingers, the wrist turns only a little */ this.q1.copy(this.q2); this.q2.identity(); } this.a.multiplyScalar(pk); this.q2.slerp(this.q1, pk); this.m.multiply(this.held2.compose(this.a, this.q2, one)); }
     const k = smooth(x.k, 0, 1); this.c.copy(o.pos); this.q.copy(o.quat); this.lagT.copy(o.pole); place(o, i, this.m, this.g); o.hold = k;
-    this.b.set(...(MOWER.shoulders[i] as unknown as [number, number, number])).applyMatrix4(this.walker.pose.spine); if (i) this.b.x *= -1; x.swivel += (bestPole(this.b, o, x.swivel, this.a) - x.swivel) * (1 - Math.exp(-h * 9)); bestPole.at(this.b, o, x.swivel, o.pole); wrist(this.b, o, x.swivel, this.diag[i]);
+    this.b.set(...(MOWER.shoulders[i] as unknown as [number, number, number])).applyMatrix4(this.walker.pose.spine); if (i) this.b.x *= -1; x.swivel += (bestPole(this.b, o, x.swivel, this.a) - x.swivel) * (1 - Math.exp(-h * 9)); bestPole.at(this.b, o, x.swivel + this.rec.elbow * (i ? 0.9 : -0.6), o.pole); wrist(this.b, o, x.swivel, this.diag[i]);
     if (k < 1) { o.pos.lerpVectors(this.c, o.pos, k); o.pos.y += Math.sin(Math.PI * k) * 0.04; o.quat.copy(this.q.slerp(o.quat, k)); o.pole.lerpVectors(this.lagT, o.pole, k); }
   }
+  /** bends one finger further (or lets go of the wood, negative), radians at the knuckle */
+  private curl(f: number, a: number) { for (let j = 0; j < 3; j++) { const at = (f * 3 + j) * 4; this.q1.fromArray(this.g.f, at); this.q2.setFromAxisAngle(this.a.set(0, 0, 1), -a * (j === 0 ? 0.55 : j === 1 ? 1 : 0.6)).multiply(this.q1).toArray(this.g.f, at); } }
   /** For the tests: distance shoulder to wrist, sideways and up-down bend of the wrist [deg]. */ readonly diag = [[0, 0, 0, 0], [0, 0, 0, 0]];
   private foreK = 1;
   private held2 = new THREE.Matrix4();
@@ -179,8 +186,8 @@ export class Weapon {
     if (this.ct >= c.len) { if (this.act === 'draw') this.out = 1; const q = this.queued; this.queued = false; this.lastClip = this.track; this.lastT = this.ct; this.lastFree = false; this.act = 'none'; this.inspecting = null; this.clip = null; this.track = null; this.clipK = 0; if (q) this.reload(); }
   }
   private event(n: string, s: number) {
-    if (n === 'boltUp') { this.boltTo[0] = 1; this.recR.v += 0.35; } else if (n === 'boltBack') { this.boltTo[1] = 1; this.recZ.v += 0.22; if (this.act === 'cycle') { const w = this.world; this.onEject(V().set(PORT[0] / 1000, PORT[1] / 1000, PORT[2] / 1000).applyMatrix4(w), V().set(1.5, 1.2, 0.5).transformDirection(w).multiplyScalar(1.9 + Math.random() * 0.5).add(this.walker.vel), Q().setFromRotationMatrix(w)); } } else if (n === 'boltFwd') { this.boltTo[1] = 0; this.recZ.v -= 0.25; } else if (n === 'boltDown') { this.boltTo[0] = 0; this.recR.v -= 0.35; }
-    else if (n === 'magOut') this.magTo = 1; else if (n === 'magIn') this.magTo = 0; else if (n === 'magSet') { this.recP.v += 0.24; this.ammo = CAP; this.onAmmo(); } else if (n === 'shake') { this.shake.v += 5; this.shaken = 1; } else if (n === 'wipe') RU.lensWet.value = Math.max(0, (RU.lensWet.value as number) - 0.4);
+    if (n === 'boltUp') { this.boltTo[0] = 1; this.rec.knock(0, 0.05, 0.5); } else if (n === 'boltBack') { this.boltTo[1] = 1; this.rec.knock(0.26, 0.34, 0.12); if (this.act === 'cycle') { const w = this.world; this.onEject(V().set(PORT[0] / 1000, PORT[1] / 1000, PORT[2] / 1000).applyMatrix4(w), V().set(1.5, 1.2, 0.5).transformDirection(w).multiplyScalar(1.9 + Math.random() * 0.5).add(this.walker.vel), Q().setFromRotationMatrix(w)); } } else if (n === 'boltFwd') { this.boltTo[1] = 0; this.rec.knock(-0.3, -0.4, -0.1); } else if (n === 'boltDown') { this.boltTo[0] = 0; this.rec.knock(0, -0.08, -0.55); }
+    else if (n === 'magOut') this.magTo = 1; else if (n === 'magIn') this.magTo = 0; else if (n === 'magSet') { this.rec.knock(-0.03, 0.34, 0.1); this.ammo = CAP; this.onAmmo(); } else if (n === 'shake') { this.shake.v += 5; this.shaken = 1; } else if (n === 'wipe') RU.lensWet.value = Math.max(0, (RU.lensWet.value as number) - 0.4);
     this.cue(n, s);
   }
   private shaken = 0;
@@ -194,7 +201,7 @@ export class Weapon {
   private optics(aim: number, h: number, look: THREE.Vector3, ck: number) {
     const w = this.walker; // head: the little movements of a man looking at something in his hands, and the push of the shot
     { const s = this.a.copy(this.see).applyMatrix4(this.world).sub(w.eye).applyQuaternion(this.q1.copy(w.eyeQuat).invert()), on = this.act === 'inspect' || this.clipK > 0 ? ck * smooth(this.wantDof, 0, 0.6) * 0.56 : 0, z = Math.max(0.08, -s.z); this.gaze.to(this.lagT.set(clamp(Math.atan2(s.y, z), -0.6, 0.4) * on, -clamp(Math.atan2(s.x, z), -0.6, 0.6) * on, 0), 3.4, 1, h); } // the eyes go to what the hands show them
-    w.eyeQuat.multiply(this.q1.setFromEuler(this.e.set(look.x * D + this.gaze.x.x + this.kick.x * 0.55, look.y * D + this.gaze.x.y + this.kickY.x, look.z * D + this.recR.x * 0.12)));
+    w.eyeQuat.multiply(this.q1.setFromEuler(this.e.set(look.x * D + this.gaze.x.x + this.rec.head.x, look.y * D + this.gaze.x.y + this.rec.head.y, look.z * D + this.rec.head.z)));
     if (ck > 0.02 && this.act === 'inspect') { const lo = -0.34, hi = 0.24; if (w.lookPitch < lo) w.lookPitch += (lo - w.lookPitch) * (1 - Math.exp(-h * 3.2)); else if (w.lookPitch > hi) w.lookPitch += (hi - w.lookPitch) * (1 - Math.exp(-h * 3.2)); }
     if (aim > 0.3) w.lookPitch = clamp(w.lookPitch, -1.0, 0.95);
     this.lens = lerp(lerp(62, 40, ck * (this.act === 'inspect' || this.clipK > 0 ? smooth(this.wantDof, 0, 0.8) : 0)), 21.5, smooth(aim, 0.25, 1));

@@ -40,6 +40,7 @@ export class Walker {
   /** With a long piece in both hands he stands bladed and turns with his eyes: 0..1. Cheek on the stock: 0..1. */
   armed = 0; headLean = 0; /** turn of the shoulders for the piece he holds, radians */ brace = 0; /** field of view he wants, and how quickly */ lens = 62; zoom = 5; get climb() { return this.t; } get phase01() { return this.phase; } get runK01() { return this.runK.x < 0 ? 0 : this.runK.x > 1 ? 1 : this.runK.x; } get crouch01() { return this.crouchK; } get land01() { return this.sLand.x; } get accF01() { return this.accF; } get accS01() { return this.accS; }
   colliders: WorldCollider[] = [];
+  /** the last footfall, for whatever he carries */ steps = 0; stepSide = 0; stepForce = 0;
   onStep: (e: StepEvent) => void = () => {}; onJump: () => void = () => {}; /** milestones of climbing on or off, for sound and for the engine */ onMount: (what: 'leave' | 'release' | 'push' | 'plate' | 'ground' | 'grab' | 'sit' | 'seated', side: number) => void = () => {};
   private hipW = V(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private m = new THREE.Matrix4(); private inv = new THREE.Matrix4(); private a = V(); private b = V(); private c = V(); private d = V(); private q2 = new THREE.Quaternion(); private qi = new THREE.Quaternion(); private wish = V(); private prevVel = V(); private acc = V(); private sh = V();
 
@@ -106,7 +107,7 @@ export class Walker {
   }
   private outerAt() { const f = this.outerFoot, p = this.lastP!; this.spot(p, M.OUTER, this.side, this.a); f.place(this.a, this.dir(-this.side * 0.95, this.b)); return f; }
   private lastP: MowerPhysics | null = null;
-  private step(f: Foot, strength: number, kind: 'step' | 'land' = 'step') { const q = f.p, l = q.length(), x = q.x / l, y = q.y / l, z = q.z / l; this.onStep({ pos: q, side: f.side < 0 ? 0 : 1, strength, speed: this.speed, water: Math.max(0, pondDepthAt(x, y, z, W.puddle.value)), gravel: ecologyAt(x, y, z, 2), soil: ecologyAt(x, y, z, 0), kind }); }
+  private step(f: Foot, strength: number, kind: 'step' | 'land' = 'step') { this.steps++; this.stepSide = f.side < 0 ? 0 : 1; this.stepForce = strength; const q = f.p, l = q.length(), x = q.x / l, y = q.y / l, z = q.z / l; this.onStep({ pos: q, side: f.side < 0 ? 0 : 1, strength, speed: this.speed, water: Math.max(0, pondDepthAt(x, y, z, W.puddle.value)), gravel: ecologyAt(x, y, z, 2), soil: ecologyAt(x, y, z, 0), kind }); }
 
   // ---- walking -----------------------------------------------------------------------------------------
   private locomote(dt: number, inp: WalkInput | null, camYaw: number | null, p: MowerPhysics, held = false) {

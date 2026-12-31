@@ -172,6 +172,8 @@ export class GrassSystem {
         const flatw = wr.sub(up.mul(dot(wr, up))).toVar(), part = smoothstep(0.42, 0.1, length(flatw)).mul(U.walker.w); lean.addAssign(normalize(flatw.add(own.mul(0.02))).mul(part.mul(0.75)));
         for (const f of [U.footL, U.footR]) { const r = root.sub(f.xyz).toVar(), fd = length(r), k = smoothstep(0.17, 0.06, fd).mul(f.w).toVar(), aw = normalize(r.sub(up.mul(dot(r, up))).add(own.mul(0.01))); lean.assign(mix(lean.add(aw.mul(smoothstep(0.26, 0.1, fd).mul(0.55))), aw.mul(1.35), k)); h.assign(mix(h, min(h, 0.045), k)); }
       });
+      // a shot: the pressure parts the blades below the muzzle, then they swing back
+      If(U.blast.w.greaterThan(0.001), () => { const br = root.sub(U.blast.xyz).toVar(), fl = br.sub(up.mul(dot(br, up))).toVar(), bl = length(br), age = U.blast.w.oneMinus(), hit = smoothstep(2.6, 0.5, bl).mul(TSL.exp(age.mul(-4.5))).mul(TSL.cos(max(age.mul(19).sub(bl.mul(1.2)), 0))).mul(smoothstep(0, 0.05, age.sub(bl.mul(0.012)))); lean.addAssign(normalize(fl.add(own.mul(0.05))).mul(hit.mul(rnd.y.mul(0.4).add(0.5)))); });
       const theta = min(length(lean), 1.42).toVar(), bd = lean.div(max(length(lean), 1e-4)).toVar();
       h.assign(mix(h, min(h, 0.085), under)); h.assign(mix(h, min(h, 0.016), tyre));
       // ---- arc of constant curvature, length preserving

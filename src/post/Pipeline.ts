@@ -12,7 +12,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
 import { PLANET_RADIUS } from '../core/constants.ts';
-import { ambientAt, noise3c, sunColorAt } from '../core/shaderLib.ts';
+import { ambientAt, noise3, noise3c, sunColorAt } from '../core/shaderLib.ts';
 import { rainbow, shadePuddles } from '../weather/puddles.ts';
 import type { Fx } from '../weather/Fx.ts';
 import type { KeyLight } from '../sky/KeyLight.ts';
@@ -29,7 +29,7 @@ export class Pipeline {
   /** Sun on the image: place, strength (0 = behind the viewer), colour. */
   readonly sunUv = uniform(new THREE.Vector2()); readonly flareK = uniform(0);
   /** Shallow focus while something is held close: strength 0..1, distance; and the sight: centre (uv), radius (heights), strength. */
-  readonly dofK = uniform(0); readonly dofF = uniform(0.4); readonly sight = uniform(new THREE.Vector4());
+  readonly dofK = uniform(0); readonly dofF = uniform(0.4); readonly sight = uniform(new THREE.Vector4()); /** warm air above the muzzle: place (uv), size (heights), strength; and its distance */ readonly shimmer = uniform(new THREE.Vector4()); readonly shimmerD = uniform(1);
   private fx: Fx; private fxPass: N; private fxOn = uniform(1); private softOn = uniform(1);
   private invProj = uniform(new THREE.Matrix4()); private camWorld = uniform(new THREE.Matrix4());
   private meterRT: THREE.RenderTarget; private meterQuad: THREE.QuadMesh; private meterBusy = false; private meterTick = 0;
@@ -143,17 +143,19 @@ export class Pipeline {
     const soft = rtt(disc, null, null, { type: THREE.HalfFloatType, resolutionScale: 0.5 }) as N, drawSoft = soft.updateBefore.bind(soft); soft.updateBefore = (f: N) => { if (this.softOn.value > 0) return drawSoft(f); };
     const lens = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.softOn.greaterThan(0), () => { const b = soft.sample(p).toVar(); o.assign(mix(o, b.rgb, b.a).mul(ring(p).mul(-0.45).add(1))); const l = length(p.sub(this.sight.xy).mul(vec2(asp, 1))).div(max(this.sight.z, 1e-4)); o.mulAssign(smoothstep(0.915, 0.965, l).mul(smoothstep(1.13, 1.05, l)).mul(this.sight.w).oneMinus()); }); return o; };
     const layer = fp.getTextureNode('output'), withFx = (c: N, p: N): N => { const o = vec3(c).toVar(); If(this.fxOn.greaterThan(0), () => { const l = layer.sample(p).toVar(); o.assign(o.mul(l.a.oneMinus()).add(l.rgb)); }); return o; };
+    // hot air bends what lies behind it: a few pixels, only above the muzzle, only for a few seconds after a shot
+    const waver = (p: N): N => { const o = vec2(p).toVar(); If(this.shimmer.w.greaterThan(0.004), () => { const s = this.shimmer, d = p.sub(s.xy).mul(vec2(asp, 1)).div(s.z).toVar(), rise = d.y.negate(), k = smoothstep(0.75, 0.1, d.x.abs().div(rise.max(0).mul(0.35).add(0.45))).mul(smoothstep(-0.25, 0.2, rise)).mul(smoothstep(2.6, 0.5, rise)).mul(s.w).toVar(); If(k.greaterThan(0.004).and(metres(p).greaterThan(this.shimmerD)), () => { const n = noise3(vec3(d.mul(vec2(0.42, 0.26)).add(vec2(0, U.time.mul(0.85))), U.time.mul(0.31))).xy.sub(0.5); o.addAssign(n.mul(k.mul(s.z).mul(0.085)).div(vec2(asp, 1))); }); }); return o; };
     if (q.motionBlur) {
       // 180-degree shutter, clamped; five taps are enough at these speeds
       const mb = Fn(() => {
-        const p = uv(), v = vel.sample(p).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).mul(this.blurAmount).toVar(), l = length(v);
+        const p = waver(uv()), v = vel.sample(p).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).mul(this.blurAmount).toVar(), l = length(v);
         v.mulAssign(min(l, 0.02).div(max(l, 1e-6))); const j = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.2);
         let s: N = upTex.sample(p).rgb;
         for (const k of [-0.5, -0.25, 0.25, 0.5]) s = s.add(upTex.sample(clamp(p.add(v.mul(j.add(k))), 0.0005, 0.9995)).rgb);
         return vec4(withFx(lens(s.div(5), p), p), 1);
       })();
       img = rtt(mb, null, null, { type: THREE.HalfFloatType });
-    } else img = rtt(Fn(() => vec4(withFx(lens(upTex.sample(uv()).rgb, uv()), uv()), 1))(), null, null, { type: THREE.HalfFloatType });
+    } else img = rtt(Fn(() => { const p = waver(uv()); return vec4(withFx(lens(upTex.sample(p).rgb, p), uv()), 1); })(), null, null, { type: THREE.HalfFloatType });
     // shoulder ahead of the film curve: far sunlit slopes seen from the dark side stay readable instead of burning out
     const local = (c: N): N => {
       const e = luminance(c), over = max(e.div(2.1), 1), k = over.pow(-0.45);

@@ -177,7 +177,7 @@ export class World {
     this.beam.intensity = 3.4 * this.beamK; this.beam.position.copy(p.pos).addScaledVector(p.up, 0.62).addScaledVector(p.fwd, 1.02); this.beam.target.position.copy(p.pos).addScaledVector(p.fwd, 5.2).addScaledVector(p.up, -0.75); this.beam.target.updateMatrixWorld(); this.beam.updateMatrixWorld();
     let best = 1e9; for (const l of this.lamps) { const d = l.distanceTo(cp); if (d < best) { best = d; this.lamp.position.copy(l); } }
     const flick = 0.94 + 0.06 * Math.sin(U.time.value * 7.3) * Math.sin(U.time.value * 11.9 + 1); let glow = night * 0.95 * flick * THREE.MathUtils.smoothstep(16 - best, 0, 5);
-    const f = this.shots?.flash ?? 0; if (f > 0) { this.lamp.position.copy(this.shots!.at); glow = Math.max(glow, f * f * this.shots!.power * 2.6); } this.lampI.value = this.lamp.intensity = glow; const q = this.lampOn.value as THREE.Vector4; q.set(this.lamp.position.x, this.lamp.position.y, this.lamp.position.z, f > 0 ? 0 : 1); this.lamp.updateMatrixWorld();
+    const f = this.shots?.flash ?? 0; if (f > 0) { this.lamp.position.copy(this.shots!.at); glow = Math.max(glow, f * f * this.shots!.power * (1 + 11 * this.shots!.dark)); } this.lampI.value = this.lamp.intensity = glow; const q = this.lampOn.value as THREE.Vector4; q.set(this.lamp.position.x, this.lamp.position.y, this.lamp.position.z, f > 0 ? 0 : 1); this.lamp.updateMatrixWorld();
   }
   /** The eye closes a little when lamps are in play. */
   exposureBias(_c: THREE.PerspectiveCamera) { return 1 - 0.28 * this.beamK * U.night.value; }

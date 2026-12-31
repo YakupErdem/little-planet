@@ -79,7 +79,7 @@ const specs: Record<string, Spec> = {
   wipeA: { base: 'wipe', shift: [-6, 7, 0], x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ at: [-10, SCOPE_Y + 12, OBJECTIVE.z - 9] }, { at: [2, SCOPE_Y + 9, OBJECTIVE.z - 9] }, { min: [2, 14, 8] }, { min: [4, 18, 10] }], thumbFree: 2 },
   wipeB: { base: 'wipe', shift: [5, -9, 0], x: [0, 0, 0], y: [0, 0, 0], at: [0, 0, 0], fingers: [{ at: [0, SCOPE_Y - 4, OBJECTIVE.z - 9] }, { at: [12, SCOPE_Y - 7, OBJECTIVE.z - 9] }, { min: [2, 14, 8] }, { min: [4, 18, 10] }], thumbFree: 2 },
   // knob of the bolt between thumb and forefinger
-  knob: { right: true, x: [0.25, 0.5, -0.83], y: [-0.93, 0.3, -0.1], palm: [96, -34, 16], at: [-KNOB[0] - 2, KNOB[1] - 1, KNOB[2] + 2], fingers: [{ min: [20, 34, 16], max: [70, 96, 50] }, { min: [28, 44, 20], max: [80, 100, 56] }, { min: [38, 54, 28], max: [82, 100, 56] }, { min: [44, 58, 30], max: [84, 100, 56] }], thumb: [-KNOB[0] - 3, KNOB[1] + 9, KNOB[2] + 5] },
+  knob: { right: true, x: [0.42, 0.42, -0.8], y: [-0.8, 0.56, -0.12], palm: [92, -26, 12], at: [-KNOB[0] - 1, KNOB[1] - 2, KNOB[2] + 1], fingers: [{ at: [-KNOB[0] + 7, KNOB[1] - 5, KNOB[2] - 6], min: [20, 40, 18] }, { min: [38, 62, 30], max: [70, 96, 50] }, { min: [48, 70, 34], max: [78, 100, 52] }, { min: [54, 72, 34], max: [82, 100, 54] }], thumb: [-KNOB[0] - 2, KNOB[1] + 9, KNOB[2] + 4] },
 };
 const out: Record<string, { p: number[]; q: number[]; f: number[] }> = {}, hands: Record<string, THREE.Matrix4> = {};
 const pick = process.argv.indexOf('--search'), search = pick > 0 ? process.argv[pick + 1]! : null, tries: [string, Spec][] = [];

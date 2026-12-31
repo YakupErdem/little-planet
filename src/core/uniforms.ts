@@ -39,6 +39,8 @@ export const U = {
   headlight: u(0),
   /** Feet of the walker: xyz ground point, w pressure 0..1. Body: where the shins push through the grass. */
   footL: u(new THREE.Vector4(0, 0, 0, 0)), footR: u(new THREE.Vector4(0, 0, 0, 0)), walker: u(new THREE.Vector4(0, 0, 0, 0)),
+  /** The last shot: where the pressure left the muzzle, and what is left of it 1..0. */
+  blast: u(new THREE.Vector4(0, 0, 0, 0)),
 };
 
 /** Weather as the shaders see it. Written once per frame by src/weather/WeatherManager.ts, nowhere else. At rest every value is neutral: the clear day the planet was lit for. */
