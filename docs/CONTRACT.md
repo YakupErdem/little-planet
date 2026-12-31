@@ -42,3 +42,5 @@ player will see. Do not judge from source code. Keep each run short (4 views or 
 ## Report back (short)
 Exports and signatures, anchors/colliders, triangle + draw-call + material count, what you verified in images, and what still
 looks weakest, honestly.
+
+`noise3(p)` is the fine 96³ table; `noise3c(p)` is the same field in 64³ and cheaper: use it for broad work (wind, clouds, haze, grass, terrain, trees).

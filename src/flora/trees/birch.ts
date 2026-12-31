@@ -20,7 +20,7 @@ export function createBirch(seed = 1): Asset {
       { seg: 0.085, wander: 0.07, trop: [0, -4.2, 0], tropGain: 3.2, gap: 9, start: 1, ang0: 0.6, ang1: 0.6, len: () => 0, whorl: 1 },
     ];
     const trunk = shoot(sk, base, [lx * 0.35, 1, lz * 0.35], H + 0.3, 0, T, rng);
-    for (let k = 0; k < 3; k++) { const i = trunk[5 + k * 3]!, a = rng.next() * 6.28, d: Vec = [Math.cos(a), 0.35, Math.sin(a)], p = sk.pos(i); sk.limb(i, [[p[0] + d[0] * 0.1, p[1] + 0.03, p[2] + d[2] * 0.1, 0.014], [p[0] + d[0] * 0.2, p[1] + 0.08, p[2] + d[2] * 0.2, 0.011]], 0.06, 0, k, STUB); }
+    for (let k = 0; k < 3; k++) { const i = trunk[5 + k * 3]!, a = rng.next() * 6.28, d: Vec = [Math.cos(a), 0.35, Math.sin(a)], p = sk.pos(i); sk.limb(i, [[p[0] + d[0] * 0.085, p[1] + 0.025, p[2] + d[2] * 0.085, 0.0095], [p[0] + d[0] * 0.135, p[1] + 0.055, p[2] + d[2] * 0.135, 0.006]], 0.06, 0, k, STUB); }
     sk.solve(0.00135, R, 0.05);
     const { ids, pts } = twigSites(sk, 0.0036), crown = new Crown(0.26); crown.build(pts, ids.length, 17 / ids.length);
     const wood = new Wood(), leaves = new Foliage(122000, 62000), a = leafShape('birch0', [0.385, 0.33]), b = leafShape('birch1', [0.385, 0.33]);

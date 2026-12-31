@@ -41,16 +41,16 @@ export const shirtBody: F = (x, y, z) => {
   // blouse over the belt: gathers running down into the waistband
   f += (9 + 6 * n) * bell(y - 772, 26) + crest(a * 13 + n * 7 + n2 * 2) * 8 * bell(y - 757, 36) * (0.55 + 0.45 * Math.sin(a * 2 + 1.3) ** 2);
   // slumped seat: horizontal rolls at the flanks and under the ribs
-  f += crest(y * 0.115 + Math.cos(a * 2) * 1.6 + n * 9 + q) * 8.5 * bell(y - 842, 52) * (0.18 + 0.82 * side ** 1.4) + crest(y * 0.09 + n * 8 + 2) * 5 * bell(y - 880, 46) * front * smoothstep(20, 70, Math.abs(x));
+  f += crest(y * 0.115 + Math.cos(a * 2) * 1.6 + n * 4.5 + q) * 8.5 * bell(y - 842, 52) * (0.18 + 0.82 * side ** 1.4) + crest(y * 0.09 + n * 8 + 2) * 5 * bell(y - 880, 46) * front * smoothstep(20, 70, Math.abs(x));
   // tension folds fanning out of the armpits, front and back
   const px = Math.abs(x) - 146, py = y - 1015, pr = Math.hypot(px, py), pa = Math.atan2(py, -px), arm = smoothstep(10, 45, pr) * Math.exp(-pr / 88);
   f += crest(pa * (6.5 - 0.6 * sx) + n * 6 + q) * 15 * arm * (0.75 * front + back) * smoothstep(1090, 1040, y);
   // long drape down the back between the braces, pulled forward by the arms
-  f += crest(x * 0.058 + (y - 900) * 0.009 * sx + n * 9) * 8 * back ** 1.5 * smoothstep(1060, 980, y) * smoothstep(770, 850, y) + crest(y * 0.052 + Math.abs(x) * 0.03 + n * 8) * 5.5 * back * bell(y - 1040, 40) * smoothstep(120, 60, Math.abs(x));
+  f += crest(x * 0.058 + (y - 900) * 0.009 * sx + n * 4) * 8 * back ** 1.5 * smoothstep(1060, 980, y) * smoothstep(770, 850, y) + crest(y * 0.052 + Math.abs(x) * 0.03 + n * 3.5) * 4.5 * back * bell(y - 1040, 40) * smoothstep(120, 60, Math.abs(x));
   // where the sleeve is set in: gathered on top, a stepped seam
   const sr = Math.hypot(Math.abs(x) - S[0]!, y - S[1]!, z - S[2]!); f += crest(Math.atan2(y - S[1]!, z - S[2]!) * 6 + n * 5) * 3.5 * bell(sr - 66, 16) * smoothstep(150, 185, Math.abs(x));
   const seam = Math.abs(x) - 158 - 10 * smoothstep(1060, 960, y); f += -1.8 * bell(seam, 2.6) + 1.2 * bell(seam + 5, 4);
-  f += n * 6 + n2 * 1.8;
+  f += n * 5 + n2 * 0.6;
   if (front > 0.2) {
     const p = Math.abs(x - 2 + n2 * 2); f += 1.8 * smoothstep(18, 16, p) - 1.0 * bell(p - 18, 1.8) - 2.2 * bell(y - (793 + 88 * Math.round((y - 793) / 88)) - 44, 22) * bell(p, 26) * 0.4; // placket, pulled between the buttons
     const k = pockets(x, y); f += 1.8 * smoothstep(1.2, -1.2, k) - 0.9 * bell(k - 1.5, 1.8) + (y > 1030 && k < 0 ? 1.4 * smoothstep(1032, 1034, y + Math.abs(Math.abs(x) - 78) * 0.28) : 0) + (k < -6 ? 3.5 * bell(y - 1002, 40) * bell(Math.abs(x) - 78, 40) : 0);
@@ -79,17 +79,17 @@ export const denim: F = (x, y, z) => {
   const th = sub(KNEE, HIP), tl = dot(sub(p, HIP), th) / dot(th, th), c = lerp(HIP, KNEE, Math.min(1.1, Math.max(0, tl))), rel = norm(sub(p, c)), top = rel[1], out = rel[0], sh = sub(ANKLE, KNEE), t2 = dot(sub(p, KNEE), sh) / dot(sh, sh), c2 = lerp(KNEE, ANKLE, Math.min(1.1, Math.max(0, t2))), r2 = sub(p, c2), a2 = Math.atan2(r2[0], -r2[2]), behind = smoothstep(-0.2, 0.9, r2[2] / 60), onThigh = smoothstep(0.02, 0.2, tl) * smoothstep(1.0, 0.85, tl) * (t2 > 0.12 ? 0 : 1);
   let f = 0;
   // lap: folds fan out from the crotch and stack in the hip crease
-  const dx = Math.abs(x) - 18, dz = 418 - z, cr = Math.hypot(dx, dz), ca = Math.atan2(dx, dz); f += crest(ca * 6.2 + n * 6 + q) * 13 * smoothstep(12, 60, cr) * Math.exp(-cr / 135) * smoothstep(0.0, 0.6, top) * smoothstep(735, 700, y - Math.max(0, tl) * 90);
-  f += crest(tl * 34 + n * 7 + out * 1.5) * 9 * bell(tl - 0.1, 0.13) * smoothstep(-0.2, 0.5, top);
+  const dx = Math.abs(x) - 18, dz = 418 - z, cr = Math.hypot(dx, dz), ca = Math.atan2(dx, dz); f += crest(ca * 6.2 + n * 3 + q) * 13 * smoothstep(12, 60, cr) * Math.exp(-cr / 135) * smoothstep(0.0, 0.6, top) * smoothstep(735, 700, y - Math.max(0, tl) * 90);
+  f += crest(tl * 34 + n * 3.5 + out * 1.5) * 9 * bell(tl - 0.1, 0.13) * smoothstep(-0.2, 0.5, top);
   // thigh: one or two long diagonal pulls towards the knee, flattened underside
-  f += crest(tl * 9 + out * 2.6 * s + n * 8 + q) * 7 * onThigh * (0.4 + 0.6 * Math.max(0, out));
+  f += crest(tl * 9 + out * 2.6 * s + n * 3 + q) * 7 * onThigh * (0.4 + 0.6 * Math.max(0, out));
   // knee pocket: tight crescents behind, worn bag in front
   f += crest((tl - t2) * 24 + n * 5) * 10 * behind * bell(t2 - 0.06, 0.13) + 3 * bell(t2, 0.12) * (1 - behind);
   // shin: slack cloth stacking on the boot
-  if (t2 > 0.1) f += crest(t2 * 42 + Math.sin(a2 + q) * 2.2 + n * 7) * (3 + 9 * smoothstep(0.55, 0.95, t2)) * smoothstep(0.15, 0.5, t2) * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(a2 * 1 + 2 + q))) + crest(a2 * 2 + t2 * 9 + n * 5) * 5 * smoothstep(0.12, 0.4, t2) * smoothstep(0.95, 0.6, t2);
+  if (t2 > 0.1) f += crest(t2 * 42 + Math.sin(a2 + q) * 2.2 + n * 3.5) * (3 + 9 * smoothstep(0.55, 0.95, t2)) * smoothstep(0.15, 0.5, t2) * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(a2 * 1 + 2 + q))) + crest(a2 * 2 + t2 * 9 + n * 5) * 5 * smoothstep(0.12, 0.4, t2) * smoothstep(0.95, 0.6, t2);
   // seams: outseam and inseam
   const sm = Math.atan2(top, out); if (tl > 0.1 && tl < 0.95 && t2 < 0.05) f += 1.3 * bell(sm + 0.25, 0.07);
-  f += n * 5 + n2 * 1.6;
+  f += n * 4 + n2 * 0.5;
   let d = b - f * 0.9;
   if (z > 262) d = smax(d, 603 + 6 * bell(Math.abs(x) - 0, 40) - y, 16); // sits on the vinyl
   d = smax(d, y - 748 - Math.max(0, 500 - z) * 0.9 * smoothstep(60, 120, Math.abs(x)) - Math.max(0, 362 - z) * 1.3, 5);
@@ -131,7 +131,7 @@ export const headBase: F = (() => {
   const muzzle = egg([0, 1262, 411], X, Y, 29, 25, 22), lipU = cone([-20, 1266, 397], [20, 1266, 397], 4.5, 4.5), lipL = cone([-17, 1256, 398], [17, 1256, 398], 5.5, 5.5);
   const lid = pair((s) => { const e: V = [s * EYE[0], EYE[1], EYE[2]], b = ball(e, 14.6), sl = norm([0, 1, -0.25]); void sl; return b; }), slit = pair((s) => { const e: V = [s * EYE[0], EYE[1], EYE[2]], b = ball(e, 21); return (x, y, z) => { const q = Math.abs(x) - EYE[0], v = y - e[1] + 1.6 + q * 0.1, w = 1 - (q / 13) ** 2; return Math.max(b(x, y, z), (v > 0 ? v / 2.9 : -v / 2.7) * 2.6 - 2.6 * w, z - e[2]); }; }), bag = pair((s) => cone([s * 22, 1315, 404], [s * 44, 1316, 411], 4, 4));
   const neck = union([cone([0, 1105, 526], [0, 1262, 496], 61, 49), cone([-23, 1130, 552], [-22, 1290, 528], 32, 27), cone([23, 1130, 552], [22, 1290, 528], 32, 27)], 24), scm = pair((s) => cone([s * 62, 1284, 512], [s * 14, 1140, 452], 13, 11)), throat = cone([0, 1236, 440], [0, 1140, 466], 20, 22);
-  const ear = pair((s) => { const c: V = [s * 85, 1318, 507], u = norm([s * 0.16, 0.96, 0.24]), w = norm(cross(u, [s * 0.88, 0, -0.42])), v = cross(w, u); const rim = egg(c, u, v, 32, 7, 18.5), bowl = egg(add(add(c, v, s * (v[0] * s > 0 ? 6 : -6)), u, -2), u, v, 23, 6.5, 12), tr = ball(add(c, w, w[2] < 0 ? 12 : -12), 5), lobe = ball(add(c, u, -29), 7); return (x, y, z) => smin(smin(smax(rim(x, y, z), -bowl(x, y, z), 3), tr(x, y, z), 4), lobe(x, y, z), 6); });
+  const ear = pair((s) => { const c: V = [s * 80.5, 1318, 507], u = norm([s * 0.16, 0.96, 0.24]), w = norm(cross(u, [s * 0.95, 0, -0.27])), v = cross(w, u); const rim = egg(c, u, v, 32, 7, 18.5), bowl = egg(add(add(c, v, s * (v[0] * s > 0 ? 6 : -6)), u, -2), u, v, 23, 6.5, 12), tr = ball(add(c, w, w[2] < 0 ? 12 : -12), 5), lobe = ball(add(c, u, -29), 7); return (x, y, z) => smin(smin(smax(rim(x, y, z), -bowl(x, y, z), 3), tr(x, y, z), 4), lobe(x, y, z), 6); });
   return (x, y, z) => {
     let d = smin(smin(skull(x, y, z), occiput(x, y, z), 20), face(x, y, z), 26); d = smin(d, jaw(x, y, z), 20); d = smin(d, chin(x, y, z), 12); d = smin(d, cheek(x, y, z), 14); d = smin(d, brow(x, y, z), 9); d = smax(d, -socket(x, y, z), 9);
     d = smin(d, muzzle(x, y, z), 12); d = smin(d, nose(x, y, z), 7); d = smin(d, lid(x, y, z), 3); d = smin(d, bag(x, y, z), 5); d = smax(d, -slit(x, y, z), 0.8); d = smin(d, Math.min(lipU(x, y, z), lipL(x, y, z)), 4); d = smax(d, -nostril(x, y, z), 2);

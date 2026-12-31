@@ -81,9 +81,9 @@ export class Clouds {
       const up = U.camUp, zero = float(0), d = remap(dReal, up, U.camDip, zero).toVar(), o = up.mul(RV).toVar();
       const mu = dot(d, up).toVar(), out = vec4(0, 0, 0, 1).toVar(), tMean = float(1.6).toVar();
       const shell = (r: number) => sqrt(max(mu.mul(mu).mul(RV * RV).add(r * r - RV * RV), 0)).sub(mu.mul(RV));
-      // Half the picture is marched each frame, in blocks so that neighbouring rays do the same work; the rest rides along from the last one.
+      // A quarter of the picture is marched each frame, in blocks so that neighbouring rays do the same work; the rest rides along from the last one.
       const back = (t: N): N => { const P = o.add(d.mul(t)), pu = normalize(this.prevPos), dp = remap(normalize(P.sub(pu.mul(RV))), pu, zero, this.prevDip), c = this.prevRotVP.mul(vec4(dp, 1)).toVar(), q = vec2(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5)); return vec3(q, select(c.w.greaterThan(0).and(q.greaterThan(0).all()).and(q.lessThan(1).all()).and(this.reset.lessThan(0.5)), 1, 0)); };
-      const px = screenCoordinate.xy.div(8).floor(), turn = px.x.add(px.y).add(U.frame).mod(2).lessThan(0.5), rest = back(shell(RV + BASE + 0.22).min(4)).toVar(), march = turn.or(rest.z.lessThan(0.5)).toVar();
+      const px = screenCoordinate.xy.div(8).floor(), turn = px.x.mod(2).add(px.y.mod(2).mul(2)).sub(U.frame.mul(3).mod(4)).abs().lessThan(0.5), rest = back(shell(RV + BASE + 0.22).min(4)).toVar(), march = turn.or(rest.z.lessThan(0.5)).toVar();
       If(mu.greaterThan(-0.02).and(march), () => {
         const t0 = shell(RV + BASE), t1 = shell(RV + TOP), len = t1.sub(t0).min(1.6), jit = fract(interleavedGradientNoise(screenCoordinate.xy).add(U.frame.mod(64).mul(0.6180339)));
         const T = float(1).toVar(), L = vec3(0).toVar(), wsum = float(1e-4).toVar(), tsum = float(1.6e-4).toVar();
@@ -131,13 +131,13 @@ export class Clouds {
         const haze = exp(tMean.sub(0.9).max(0).mul(-0.62)).mul(smoothstep(-0.01, 0.1, mu)), sky = skyRadiance(dReal, up, U.camDip);
         // a closed deck is grey, with darker bellies drifting through it
         const belly = noise3c(mid.mul(0.19).add(drift().mul(2.2))), lumL = dot(L, vec3(0.2126, 0.7152, 0.0722));
-        L.assign(mix(L, vec3(lumL).mul(vec3(0.94, 1, 1.07)), W.overcast.mul(0.72)).mul(mix(1, smoothstep(0.3, 0.68, belly.r.mul(0.7).add(belly.a.mul(0.3))).mul(1.15).add(0.42), W.overcast.mul(0.35).add(W.storm.mul(0.5)))));
+        L.assign(mix(L, vec3(lumL).mul(vec3(0.94, 1, 1.07)), W.overcast.mul(0.72)).mul(mix(1, smoothstep(0.3, 0.68, belly.r.mul(0.7).add(belly.a.mul(0.3))).mul(1.15).add(0.42), W.overcast.mul(0.72).add(W.storm.mul(0.25)).min(1))));
         const cover = T.oneMinus(); L.assign(mix(sky.mul(cover), L, haze)); T.assign(T);
         out.assign(vec4(L, T));
       });
       // reproject through the mean cloud point
       const r = select(march, back(tMean), rest).toVar(), h = this.hist.sample(r.xy).level(0);
-      return select(march, select(r.z.greaterThan(0.5), mix(h, out, 0.16), out), h);
+      return select(march, select(r.z.greaterThan(0.5), mix(h, out, 0.24), out), h);
     })();
   }
 

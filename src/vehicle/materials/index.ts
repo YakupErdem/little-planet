@@ -29,7 +29,7 @@ export function createMowerMaterials(): MowerMaterials {
     const primer = smoothstep(0, 0.03, chip).toVar(), steel = smoothstep(0.07, 0.11, chip).toVar();
     const rust = steel.mul(smoothstep(0.38, 0.56, B.a.mul(0.5).add(A.r.mul(0.5)).add(aux.y.mul(0.25)).add(aux.w.mul(0.2)))).toVar();
     const base = tint.rgb.mul(B.r.mul(0.12).add(A.a.mul(0.12)).add(F.a.mul(0.1)).add(0.83)).mul(vec3(1, 0.86, 0.84));
-    const wipe: N = noise3(vec3(q.x.mul(2.1), q.y.mul(2.1), q.z.mul(0.55)).add(0.63)).toVar(), chalk = clamp(up.mul(A.r.mul(0.7).add(wipe.r.mul(0.7)).add(B.r.mul(0.45)).add(F.r.mul(0.5)).sub(0.62)), 0, 0.8).toVar();
+    const wipe: N = noise3(vec3(q.x.mul(4.7), q.y.mul(4.7), q.z.mul(0.42)).add(0.63)).toVar(), chalk = clamp(up.mul(A.r.mul(0.24).add(wipe.r.mul(0.46)).add(B.r.mul(0.12)).add(F.r.mul(0.3)).sub(0.04)), 0, 0.8).toVar();
     const faded = mix(base, vec3(lum(base)), 0.16).mul(0.97).add(vec3(0.03, 0.021, 0.016));
     let c: N = mix(base, faded, chalk);
     // rust weeping from fasteners and seams, broken into runs
@@ -45,7 +45,7 @@ export function createMowerMaterials(): MowerMaterials {
     c = mix(c, vec3(0.2, 0.15, 0.115).mul(B.a.mul(0.5).add(0.75)), primer.mul(0.92));
     c = mix(c, vec3(0.42, 0.4, 0.37), steel);
     c = mix(c, mix(RUST_L, RUST_D, F.r.mul(0.6).add(B.b.mul(0.5))), rust);
-    const dust = clamp(up.mul(up).mul(A.a.mul(0.5).add(B.r.mul(0.5)).add(F.a.mul(0.12)).sub(0.36)).mul(spill.oneMinus()).add(aux.y.mul(B.r.add(0.15)).mul(0.45)), 0, 0.62).toVar();
+    const dust = clamp(up.mul(up).mul(A.a.mul(0.24).add(wipe.r.mul(0.24)).add(B.r.mul(0.14)).add(F.a.mul(0.14)).sub(0.2)).mul(spill.oneMinus()).add(aux.y.mul(B.r.add(0.15)).mul(0.45)), 0, 0.62).toVar();
     const mud = smoothstep(0.52, 0.8, aux.y.add(W.tyreMud.mul(0.3).mul(smoothstep(0.1, 0.5, aux.y))).add(B.r.sub(0.5).mul(0.9)).add(F.r.sub(0.5).mul(0.35))).mul(0.9).toVar();
     c = mix(c, DUST.mul(F.a.mul(0.3).add(0.85)), dust); c = mix(c, MUD.mul(F.r.mul(0.7).add(0.65)), mud);
     paint.colorNode = c;

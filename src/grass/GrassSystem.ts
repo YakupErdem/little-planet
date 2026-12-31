@@ -35,13 +35,13 @@ const RINGS = [
 /** Fraction of blades alive at distance d (range-normalised). Mirrored in the shader. */
 const keep = (d: number) => Math.min(1, 1 / (1 + (d / 4.2) ** 1.75));
 
-interface Patch { c: THREE.Vector3; r: number; face: number; u: number; v: number; seed: number; cosHalf: number }
+interface Patch { c: THREE.Vector3; r: number; face: number; u: number; v: number; seed: number; cosHalf: number; d: number }
 
 export class GrassSystem {
   readonly group = new THREE.Group();
   private patches: Patch[] = []; private rings: { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; iN: THREE.InstancedBufferAttribute; iT: THREE.InstancedBufferAttribute; iA: THREE.InstancedBufferAttribute; count: number; blades: number }[] = [];
   private frustum = new THREE.Frustum(); private mat = new THREE.Matrix4(); private sphere = new THREE.Sphere();
-  private range: number;
+  private range: number; private seen: Patch[] = [];
   /** Statistics for the F3 overlay. */
   visibleBlades = 0; readonly totalBlades: number;
 
@@ -53,7 +53,7 @@ export class GrassSystem {
         const s = -1 + (2 * (u + 0.5)) / FACE_N, t = -1 + (2 * (v + 0.5)) / FACE_N;
         faceDir(f, s, t, d); const c = d.clone().multiplyScalar(R + terrainHeight(d.x, d.y, d.z));
         faceDir(f, s + 1 / FACE_N, t + 1 / FACE_N, e); const r = e.distanceTo(d) * R + 0.3;
-        this.patches.push({ c, r, face, u: -1 + (2 * u) / FACE_N, v: -1 + (2 * v) / FACE_N, seed: rng.next() * 100, cosHalf: 0 });
+        this.patches.push({ c, r, face, u: -1 + (2 * u) / FACE_N, v: -1 + (2 * v) / FACE_N, seed: rng.next() * 100, cosHalf: 0, d: 0 });
       }
     });
     const area = (4 * Math.PI * R * R) / this.patches.length;
@@ -74,7 +74,7 @@ export class GrassSystem {
     this.mat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.mat, camera.coordinateSystem, camera.reversedDepth);
     const cp = camera.position, cl = cp.length(), low = R - 0.45, horizonCam = Math.acos(Math.min(1, low / cl)) + Math.acos(low / (R + 0.85));
     for (const r of this.rings) r.count = 0;
-    let blades = 0;
+    let blades = 0, n = 0; const seen = this.seen;
     for (const p of this.patches) {
       const cosA = (p.c.x * cp.x + p.c.y * cp.y + p.c.z * cp.z) / (p.c.length() * cl);
       if (cosA < 0) continue;
@@ -82,8 +82,12 @@ export class GrassSystem {
       if (ang - p.r / R > horizonCam) continue;
       this.sphere.center.copy(p.c); this.sphere.radius = p.r;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
-      const d = Math.max(0, p.c.distanceTo(cp) - p.r * 0.75) / this.range;
-      let k = 0; while (k < RINGS.length - 1 && d > RINGS[k]!.far) k++;
+      p.d = Math.max(0, p.c.distanceTo(cp) - p.r * 0.75) / this.range; seen[n++] = p;
+    }
+    // near to far: what stands behind other blades is rejected by depth before it is shaded
+    seen.length = n; seen.sort((a, b) => a.d - b.d);
+    for (const p of seen) {
+      const d = p.d; let k = 0; while (k < RINGS.length - 1 && d > RINGS[k]!.far) k++;
       const ring = this.rings[k]!; if (ring.count >= ring.iA.count) continue;
       const f = FACES[p.face]!, o = ring.count++;
       ring.iN.setXYZ(o, f.n.x, f.n.y, f.n.z); ring.iT.setXYZ(o, f.t.x, f.t.y, f.t.z); ring.iA.setXYZW(o, p.u, p.v, p.seed, 2 / FACE_N);

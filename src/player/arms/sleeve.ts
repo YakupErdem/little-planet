@@ -32,9 +32,9 @@ export function buildSleeve(profile: Float32Array, side: 0 | 1): THREE.BufferGeo
   const folds = (a: number, s: number) => {
     const inB = Math.max(0, Math.sin(a)), outB = Math.max(0, -Math.sin(a)), n = fbm(Math.cos(a) * 1.3 + sd, Math.sin(a) * 1.3, s * 0.012, 3), n2 = perlin(Math.cos(a) * 2.2, Math.sin(a) * 2.2 + sd, s * 0.02);
     const bend = Math.exp(-((s / 46) ** 2)), comp = ridge(s * 0.3 + Math.cos(a) * 2.6 + n * 3 + sd) * 10 * bend * (inB ** 0.7 * 0.95 + 0.16);
-    const fan = ridge(a * 5.5 + s * 0.045 * Math.sign(Math.cos(a)) + n * 4) * 5.5 * Math.exp(-(((Math.abs(s) - 40) / 36) ** 2)) * (1 - inB * 0.5);
-    const spiral = (ridge(a * 2 + s * 0.05 + n * 7 + sd) * 7.5 + ridge(-a * 3 + s * 0.06 + n2 * 5 + sd * 2) * 4.5 * smoothstep(-0.25, 0.3, n)) * smoothstep(30, 90, s), gather = ridge(a * 7 + n * 3 + s * 0.03) * 4.5 * smoothstep(8, -22, s) * smoothstep(-66, -30, s);
-    return comp + fan + spiral + gather + n * 4.5 + n2 * 2 + outB * 5 * smoothstep(20, 110, s) * 1.3;
+    const fan = ridge(a * 5.5 + s * 0.045 * Math.sign(Math.cos(a)) + n * 2.2) * 5.5 * Math.exp(-(((Math.abs(s) - 40) / 36) ** 2)) * (1 - inB * 0.5);
+    const spiral = (ridge(a * 2 + s * 0.05 + n * 3 + sd) * 7.5 + ridge(-a * 3 + s * 0.06 + n2 * 2 + sd * 2) * 4.5 * smoothstep(-0.25, 0.3, n)) * smoothstep(30, 90, s), gather = ridge(a * 7 + n * 3 + s * 0.03) * 4.5 * smoothstep(8, -22, s) * smoothstep(-66, -30, s);
+    return comp + fan + spiral + gather + n * 3.5 + n2 * 0.7 + outB * 5 * smoothstep(20, 110, s) * 1.3;
   };
   const cuffS = CUFF_T - EL, bandTop = cuffS + 60; // cuff spans s in [cuffS, bandTop]
   // shoulder -> elbow -> under the cuff

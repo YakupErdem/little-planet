@@ -66,6 +66,8 @@ Nobody has judged the sound by ear. Sound in Safari during rain and on foot. Bir
 - A few dark dots in the grass for a frame where the rifle swings past quickly.
 - Ground spray and foot splashes are modest. Wet shirt looks slightly blotchy close up.
 - High drops a little below 60 in a storm; automatic resolution makes up part of it.
+- The shirt on the washing line: its two layers cut into each other along a hard edge.
+- Oak crown is still thin at the tips; see docs/REFINEMENT.md for the state of all 30 faults.
 - Seams of foreground objects show fine dark specks for a frame when lightning flashes.
 - Faint woven pattern in the dead grass between blades below about 0.4 m.
 - Fine serrated edges on the nearest blades.
@@ -75,3 +77,6 @@ Nobody has judged the sound by ear. Sound in Safari during rain and on foot. Bir
 
 ## Next
 1. Adjust sound after listening. 2. Fewer unique materials, to shorten the first Safari load. 3. Faults above.
+
+## Visual refinement (6 passes)
+Faults, state and passes: docs/REFINEMENT.md. Cost, back to back on High 1080p with the graphics chip shared: about 62 fps before, 51 to 57 after. Medium measured 71 before the last cloth changes. Checked after the last change: controls (WebGPU, WebGL2), range games, start in the WebKit engine. Walking and acceptance tests ran just before the final bonnet, washing and birch edits.

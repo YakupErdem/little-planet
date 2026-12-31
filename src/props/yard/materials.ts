@@ -151,9 +151,12 @@ export const fabric = once(() => {
   // soft drape folds that fan out below the pegs, and the crumple left by the spin
   const slow: N = noise3(vec3(p.mul(0.22), id.mul(0.6).add(0.2))), drape: N = noise3(vec3(p.x.mul(0.62).add(slow.a.mul(0.16)), p.y.mul(0.1).add(slow.r.mul(0.05)), id.mul(0.6).add(0.2))).r, crump: N = noise3(vec3(p.mul(3.6).add(a.r.mul(0.1)), id.mul(0.3).add(0.6))).toVar(), crease: N = crump.a.sub(0.5).mul(crump.a.sub(0.5)).mul(4).oneMinus().pow(6);
   const fold: N = smoothstep(0.012, 0.0, abs(fract(p.x.div(0.325)).sub(0.5)).mul(0.325)).add(smoothstep(0.012, 0.0, abs(fract(p.y.div(0.42).add(0.1)).sub(0.5)).mul(0.42))).mul(is(0).add(is(1).mul(0.7)));
-  const hgt: N = yarn.mul(0.00007).add(drape.mul(0.055)).add(a.a.mul(0.0026)).add(crump.a.mul(0.0011)).add(crease.mul(0.0005)).add(b.a.mul(0.0007)).add(fold.mul(0.0009)).add(hem.mul(0.0006)).sub(stitch.mul(0.0005)).add(plack.mul(0.0007)).sub(seams.mul(0.0006)).add(but.mul(0.001)).add(sin(p.x.add(p.y).mul(TAU / 0.013)).mul(b.a).mul(hem).mul(smoothstep(0.003, 0.0008, px)).mul(0.0003));
+  const pleat: N = noise3(vec3(p.x.mul(1.35).add(slow.a.mul(0.22)), p.y.mul(0.13).add(slow.r.mul(0.08)), id.mul(0.6).add(0.45))).r;
+  const hgt: N = yarn.mul(0.00007).add(drape.mul(0.055)).add(pleat.mul(0.011)).add(a.a.mul(0.0026)).add(crump.a.mul(0.0011)).add(crease.mul(0.0005)).add(b.a.mul(0.0007)).add(fold.mul(0.0009)).add(hem.mul(0.0006)).sub(stitch.mul(0.0005)).add(plack.mul(0.0007)).sub(seams.mul(0.0006)).add(but.mul(0.001)).add(sin(p.x.add(p.y).mul(TAU / 0.013)).mul(b.a).mul(hem).mul(smoothstep(0.003, 0.0008, px)).mul(0.0003));
+  // light through the cloth: folds seen edge-on let less of it pass, and so do creases where it lies double
+  const veil: N = clamp(pleat.sub(0.5).mul(1.5).add(drape.sub(0.5).mul(0.7)).sub(fold.mul(0.09)).sub(crease.mul(0.03)).add(0.95), 0.55, 1.25).toVar();
   const thick: N = float(1).sub(max(hem, plack).mul(0.5)).mul(is(3).add(is(4)).mul(-0.55).add(1));
-  m.colorNode = c; m.translucencyNode = c.mul(vec3(0.47, 0.435, 0.37)).mul(thick).mul(yarn.mul(0.1).add(1)); m.roughnessNode = float(0.86); m.specularStrengthNode = float(0.3); m.normalNode = bumpNormal(hgt);
+  m.colorNode = c.mul(veil.mul(0.35).add(0.66)); m.translucencyNode = c.mul(vec3(0.47, 0.435, 0.37)).mul(thick).mul(veil).mul(yarn.mul(0.1).add(1)); m.roughnessNode = float(0.86); m.specularStrengthNode = float(0.3); m.normalNode = bumpNormal(hgt);
   // one thin layer must not shadow itself: test shadows well toward the light, or the facets of the grid step along every fold that the sun grazes
   m.mrtNode = TSL.mrt({ velocity: worldVelocity(TSL.varying(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz), TSL.varying(modelWorldMatrix.mul(vec4(attribute('was', 'vec3'), 1)).xyz)) });
   (m as N).receivedShadowPositionNode = positionWorld.add(U.sunDir.mul(0.32));

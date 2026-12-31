@@ -8,12 +8,12 @@ const pixel = () => max(positionView.dFdx().length(), positionView.dFdy().length
 
 export function createDenimMaterial(): THREE.Material {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), a = attribute('aA', 'vec4'), p = positionGeometry, u = uv(), ao = a.x, wear = a.y, deep = a.z, hem = a.w, n = noise3(p.mul(3.3)), f = noise3(p.mul(17)), g = noise3(p.mul(71));
-  const T = 0.0011, fade = smoothstep(T * 0.8, T * 0.2, pixel()), tw = sin(u.x.add(u.y.mul(0.55)).div(T).mul(Math.PI * 2)).mul(0.5).add(0.5), slub = noise3(vec3(u.x.mul(170), u.y.mul(5), 0.2)).a;
-  const k = wear.add(n.r.sub(0.5).mul(0.7)).add(f.r.sub(0.5).mul(0.35)).add(0.2).clamp(0, 1);
-  let c = mix(vec3(0.062, 0.098, 0.178), vec3(0.27, 0.335, 0.42), k.mul(k).mul(0.55).add(k.mul(0.45))); c = c.mul(slub.sub(0.5).mul(0.26).add(1)).mul(mix(float(1), tw.mul(0.55).add(0.72), fade)).mul(deep.mul(-0.3).add(1)).mul(g.r.sub(0.5).mul(0.3).add(1));
-  const dirt = smoothstep(0.42, 0.7, n.b.mul(0.3).add(f.r.mul(0.5)).add(hem.mul(0.36)).add(wear.mul(0.12))).mul(0.55); c = mix(c, vec3(0.19, 0.145, 0.095), dirt); c = mix(c, vec3(0.1, 0.12, 0.055), smoothstep(0.66, 0.75, f.a).mul(hem.mul(0.5).add(0.12)).mul(0.6)); // soil and grass stains
+  const T = 0.0011, fade = smoothstep(T * 0.8, T * 0.2, pixel()), tw = sin(u.x.add(u.y.mul(0.55)).div(T).mul(Math.PI * 2)).mul(0.5).add(0.5), slub = noise3(vec3(u.x.mul(170), u.y.mul(5), 0.2)).a, fall = noise3(vec3(u.x.mul(34), u.y.mul(1.7), 0.6)).r;
+  const k = wear.add(n.r.sub(0.5).mul(0.22)).add(fall.sub(0.5).mul(0.34)).add(f.r.sub(0.5).mul(0.08)).add(0.2).clamp(0, 1);
+  let c = mix(vec3(0.062, 0.098, 0.178), vec3(0.27, 0.335, 0.42), k.mul(k).mul(0.55).add(k.mul(0.45))); c = c.mul(slub.sub(0.5).mul(0.26).add(1)).mul(mix(float(1), tw.mul(0.55).add(0.72), fade)).mul(deep.mul(-0.3).add(1)).mul(g.r.sub(0.5).mul(0.16).add(1));
+  const dirt = smoothstep(0.5, 0.86, n.b.mul(0.3).add(f.r.mul(0.32)).add(hem.mul(0.46)).add(wear.mul(0.12))).mul(0.5); c = mix(c, vec3(0.19, 0.145, 0.095), dirt); c = mix(c, vec3(0.1, 0.12, 0.055), smoothstep(0.66, 0.75, f.a).mul(hem.mul(0.5).add(0.12)).mul(0.6)); // soil and grass stains
   const fuzz = float(1).sub(max(normalView.dot(positionViewDirection), 0)).pow(3).mul(0.28); m.colorNode = c.mul(ao.mul(0.35).add(0.65)).mul(fuzz.add(1));
-  m.normalNode = bumpNormal(tw.mul(0.00014).mul(fade).add(f.r.mul(0.0009)).add(g.r.mul(0.00022)).add(slub.mul(0.0001))); m.roughnessNode = float(0.93).sub(wear.mul(0.07)); m.aoNode = ao; return m;
+  m.normalNode = bumpNormal(tw.mul(0.00014).mul(fade).add(f.r.mul(0.00018)).add(g.r.mul(0.0001)).add(slub.mul(0.0001))); m.roughnessNode = float(0.93).sub(wear.mul(0.07)); m.aoNode = ao; return m;
 }
 
 export function createLeatherMaterial(): THREE.Material {
