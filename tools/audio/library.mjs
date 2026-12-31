@@ -8,7 +8,7 @@
 const DRY = 'isolated, dry close microphone, no music, no voices, no background noise', GAPS = 'clearly separated by silence';
 export const GROUPS = {
   shot: { seconds: 3, loop: false, influence: 0.6 }, tail: { seconds: 6, loop: false, influence: 0.55 }, strike: { seconds: 3, loop: false, influence: 0.6 },
-  foley: { seconds: 10, loop: false, influence: 0.6 }, storm: { seconds: 14, loop: false, influence: 0.55 }, bed: { seconds: 22, loop: true, influence: 0.5 },
+  move: { seconds: 1.6, loop: false, influence: 0.6 }, foley: { seconds: 10, loop: false, influence: 0.6 }, storm: { seconds: 14, loop: false, influence: 0.55 }, bed: { seconds: 22, loop: true, influence: 0.5 },
 };
 /** @type {{id:string,group:keyof GROUPS,kind:string,keep:number,bus:string,text:string[]}[]} */
 export const LIBRARY = [
@@ -32,7 +32,7 @@ export const LIBRARY = [
     `Steel magazine pressed into a rifle until it latches with a firm click, five separate repetitions ${GAPS}, ${DRY}` ] },
   { id: 'dry', group: 'foley', kind: 'multi', keep: 2, bus: 'foley', text: [ `Empty rifle trigger pull, single light dry firing-pin click of steel on steel, five separate repetitions ${GAPS}, ${DRY}` ] },
   { id: 'draw', group: 'foley', kind: 'multi', keep: 3, bus: 'character', text: [ `Heavy wooden rifle swung off the shoulder into the hands, leather sling creak, cotton shirt rustle, palm landing on walnut, soft metal rattle, three separate repetitions ${GAPS}, ${DRY}` ] },
-  { id: 'holster', group: 'foley', kind: 'multi', keep: 3, bus: 'character', text: [ `Heavy wooden rifle slung back over the shoulder, leather strap sliding on cloth, stock settling against the back with a soft thump, three separate repetitions ${GAPS}, ${DRY}` ] },
+  { id: 'holster', group: 'move', kind: 'single', keep: 3, bus: 'character', text: Array(4).fill('One heavy wooden rifle being slung back over the shoulder, leather strap sliding firmly across a cotton shirt, metal sling swivel clinking softly, wooden stock settling against the back with a soft low thump, close perspective, natural foley recording, dry, clearly audible, no voice, no music') },
   { id: 'inspect', group: 'foley', kind: 'multi', keep: 5, bus: 'foley', text: [
     'Extremely detailed close-mic foley of human hands slowly handling a heavy object of polished walnut wood and brushed steel, subtle skin friction, delicate mechanical movement, tiny metallic clicks, natural fabric rustle, intimate perspective, separate gentle movements with pauses, no music, no background noise',
     'Close-mic foley of a wooden rifle turned over in bare hands, palms shifting on oiled walnut, sling swivel ticking softly, sleeve brushing, separate slow movements with pauses, intimate and dry, no music, no background noise' ] },
