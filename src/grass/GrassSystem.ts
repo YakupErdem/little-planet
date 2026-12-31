@@ -16,6 +16,7 @@ import { FoliageMaterial } from '../materials/FoliageMaterial.ts';
 import { layBasis, type CutMask } from '../world/CutMask.ts';
 import { FACES, faceDir } from '../world/Terrain.ts';
 import { Rng } from '../core/rng.ts';
+import { MOWER } from '../vehicle/spec.ts';
 import type { Quality } from '../core/quality.ts';
 const { Fn, If, attribute, vec2, vec3, vec4, float, floor, fract, tan, normalize, cross, dot, mix, smoothstep, clamp, max, min, sin, cos, select, abs, varyingProperty, cameraViewMatrix, sqrt, positionWorld, length, step } = TSL;
 
@@ -121,12 +122,15 @@ export class GrassSystem {
       const pos = root.toVar(), seen = fade.greaterThan(0.002).and(abs(clip.x).lessThan(lim.x)).and(abs(clip.y).lessThan(lim.y));
       If(seen, () => {
       const widen = float(1).div(sqrt(alive)).clamp(1, 3.4);
+      // ---- the sward is a patchwork: each metre or so grows taller or thinner, yellower or bluer than the next, with tussocks standing out of it
+      const patchN = noise3c(root.mul(0.13)).toVar(), patchM = noise3c(root.mul(0.42)).toVar(), swell = patchM.r.sub(0.5).mul(2.6).add(patchN.a.sub(0.5).mul(0.9)).toVar();
+      const tussock = step(0.86, fract(ch.y.mul(7.13).add(ch.x.mul(3.1)))).mul(smoothstep(0.35, 0.75, A.y)).toVar(), vig = clamp(swell.add(1), 0.5, 1.75).mul(tussock.mul(0.5).add(1)).toVar();
       // ---- species
-      const dryK = B.y.add(ch.x.sub(0.5).mul(0.35)), isDry = step(rnd.x, dryK.mul(dryK).mul(0.62).add(0.03)).toVar();
+      const dryK = B.y.add(ch.x.sub(0.5).mul(0.35)).add(patchM.b.sub(0.5).mul(0.55)).sub(tussock.mul(0.1)).max(0), isDry = step(rnd.x, dryK.mul(dryK).mul(0.62).add(0.03)).toVar();
       const young = step(rnd2.y, 0.3).mul(isDry.oneMinus()).toVar();
       const wide = step(0.86, rnd2.z).mul(isDry.oneMinus()).toVar(); // coarse-leaved fescue
       const tuft = ch.y.mul(0.75).add(0.62);
-      const full = float(0.158).mul(A.y).mul(tuft).mul(mix(rnd.y.mul(1.05).add(0.36), rnd.y.mul(0.75).add(0.5), free)).mul(mix(1, 0.6, young)).mul(mix(1, 1.18, isDry)).mul(mix(1, 0.85, wide)).toVar();
+      const full = float(0.15).mul(A.y).mul(vig).mul(tuft).mul(mix(rnd.y.mul(1.05).add(0.36), rnd.y.mul(0.75).add(0.5), free)).mul(mix(1, 0.6, young)).mul(mix(1, 1.18, isDry)).mul(mix(1, 0.85, wide)).toVar();
       const cutK = smoothstep(0.35, 0.65, C.x.add(rnd2.z.sub(0.5).mul(0.3))).toVar();
       const stub = float(0.034).add(rnd.z.mul(0.009)).add(step(0.985, rnd.y).mul(0.02));
       const isCut = cutK.mul(step(stub, full)).toVar();
@@ -150,7 +154,10 @@ export class GrassSystem {
       // vehicle: blades under the machine fold below the deck, downwash fans them out
       const rel = root.sub(U.mowerPos), mx = dot(rel, U.mowerRight), mz = dot(rel, U.mowerFwd), md = length(vec2(mx, mz));
       const near = step(dot(rel, rel), 9).toVar();
-      const under = smoothstep(0.72, 0.57, abs(mx)).mul(smoothstep(1.16, 0.92, abs(mz.sub(0.05)))).mul(near).toVar();
+      const under = smoothstep(0.6, 0.48, abs(mx)).mul(smoothstep(0.95, 0.78, abs(mz.sub(0.08)))).mul(near).toVar();
+      // each tyre stands in the grass: flat where the rubber rests, pushed aside around it, upright in front of it
+      const wx = abs(mx).sub(MOWER.front.halfTrack), wz = mz.sub(select(mz.greaterThan(0), float(-MOWER.frontAxleZ), float(-MOWER.rearAxleZ))), wq = length(vec2(wx.div(0.115), wz.div(0.15))).toVar(), tyre = smoothstep(1.15, 0.75, wq).mul(near).toVar();
+      lean.addAssign(U.mowerRight.mul(TSL.sign(mx).mul(wx)).add(U.mowerFwd.mul(wz)).normalize().mul(smoothstep(1.9, 0.9, wq).mul(near).mul(rnd.y.mul(0.5).add(0.3))));
       const away = U.mowerRight.mul(mx).add(U.mowerFwd.mul(mz)).div(max(md, 0.05));
       const wash = smoothstep(1.25, 0.45, md).mul(U.bladeSpin).mul(near);
       lean.addAssign(away.mul(wash.mul(sin(U.time.mul(31).add(rnd.x.mul(6.28))).mul(0.2).add(0.5)))); 
@@ -162,7 +169,7 @@ export class GrassSystem {
         for (const f of [U.footL, U.footR]) { const r = root.sub(f.xyz).toVar(), fd = length(r), k = smoothstep(0.17, 0.06, fd).mul(f.w).toVar(), aw = normalize(r.sub(up.mul(dot(r, up))).add(own.mul(0.01))); lean.assign(mix(lean.add(aw.mul(smoothstep(0.26, 0.1, fd).mul(0.55))), aw.mul(1.35), k)); h.assign(mix(h, min(h, 0.045), k)); }
       });
       const theta = min(length(lean), 1.42).toVar(), bd = lean.div(max(length(lean), 1e-4)).toVar();
-      h.assign(mix(h, min(h, 0.085), under));
+      h.assign(mix(h, min(h, 0.085), under)); h.assign(mix(h, min(h, 0.016), tyre));
       // ---- arc of constant curvature, length preserving
       const a0 = theta.mul(0.32), kap = max(theta.sub(a0), 0.02), at = a0.add(kap.mul(t));
       const sx = cos(a0).sub(cos(at)).div(kap).mul(h), sy = sin(at).sub(sin(a0)).div(kap).mul(h);
@@ -176,9 +183,9 @@ export class GrassSystem {
       // ---- shading inputs
       const nrm = normalize(cross(side, tan3).add(side.mul(vt.x.mul(0.55)))).toVar();
       vN.assign(nrm); vUp.assign(up); vP.assign(pos);
-      const patchN = noise3c(root.mul(0.13)), hue = patchN.r.sub(0.5).mul(1.1).add(ch.z.sub(0.5).mul(0.5)).add(rnd.z.sub(0.5).mul(0.6)).toVar();
+      const hue = patchN.r.sub(0.5).mul(2).add(patchM.a.sub(0.5).mul(1.5)).add(ch.z.sub(0.5).mul(0.6)).add(rnd.z.sub(0.5).mul(0.6)).sub(tussock.mul(0.3)).toVar();
       const lush = mix(vec3(0.098, 0.145, 0.038), vec3(0.058, 0.106, 0.03), clamp(A.w.add(hue.mul(0.5)), 0, 1));
-      const base = mix(mix(lush, vec3(0.13, 0.178, 0.042), young.mul(0.7).add(max(hue, 0).mul(0.35)).clamp(0, 1)), vec3(0.07, 0.115, 0.05), wide.mul(0.6)).toVar();
+      const base = mix(mix(lush, vec3(0.13, 0.178, 0.042), young.mul(0.7).add(max(hue, 0).mul(0.35)).clamp(0, 1)), vec3(0.07, 0.115, 0.05), max(wide.mul(0.6), tussock.mul(0.45))).toVar();
       const straw = mix(vec3(0.31, 0.245, 0.125), vec3(0.2, 0.135, 0.065), rnd2.z);
       const tipDry = smoothstep(0.62, 1, t).mul(step(0.55, rnd.x.add(B.y.mul(0.4)))).mul(isCut.oneMinus()).mul(0.6);
       const col = mix(base.mul(mix(0.55, 1.28, smoothstep(0, 0.85, t))), straw, max(isDry, tipDry)).toVar();
@@ -187,7 +194,7 @@ export class GrassSystem {
       vC.assign(col.mul(rnd.z.mul(0.36).add(0.82)));
       vT.assign(mix(col.mul(vec3(1.75, 2.15, 0.95)), straw.mul(0.55), isDry).mul(mix(0.35, 1, smoothstep(0, 0.5, t))));
       // s: x side, y height above ground / canopy height, z canopy height (m) * density, w roughness
-      const canopy = mix(float(0.15).mul(A.y), 0.036, cutK).mul(mix(1, 0.4, press));
+      const canopy = mix(float(0.142).mul(A.y).mul(vig), 0.036, cutK).mul(mix(1, 0.4, press));
       vS.assign(vec4(vt.x, clamp(sy.div(max(canopy, 0.02)), 0, 1), canopy.mul(dens), mix(0.4, 0.72, max(isDry, isCut.mul(0.6))).mul(load.mul(-0.5).add(1))));
       // some tips carry a drop
       vW.assign(load.add(step(rnd2.x.mul(1.3), load.mul(0.3)).mul(smoothstep(0.86, 0.94, t)).mul(4)));
