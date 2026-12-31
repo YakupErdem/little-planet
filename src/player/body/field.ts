@@ -16,13 +16,13 @@ const torso = (() => {
   const core = union([
     egg([0, 962, 486], X, Y, 163, 178, 116), egg([0, 1045, 492], X, Y, 158, 88, 98), egg([0, 806, 470], X, Y, 163, 116, 141), egg([0, 722, 503], X, Y, 166, 78, 139),
   ], 62);
-  const yoke = cone([-150, 1080, 474], [150, 1080, 474], 60, 60), trap = pair((s) => cone([s * 34, 1152, 512], [s * 160, 1098, 474], 44, 48)), cap = pair((s) => ball([s * (S[0]! - 1), S[1]! - 5, S[2]! + 1], 66)), inner = pair((s) => cone([s * (S[0]! - 6), S[1]! + 2, S[2]!], [s * (S[0]! - 62), S[1]! + 20, S[2]! + 18], 63, 52));
-  const deltoid = pair((s) => cone([s * (S[0]! - 4), S[1]! - 8, S[2]!], [s * (S[0]! + 6), S[1]! - 52, S[2]! - 40], 62, 55));
+  const yoke = cone([-150, 1080, 474], [150, 1080, 474], 60, 60), trap = pair((s) => cone([s * 34, 1152, 512], [s * 166, 1096, 474], 44, 53)), cap = pair((s) => ball([s * (S[0]! - 7), S[1]! - 14, S[2]! + 1], 60)), inner = pair((s) => cone([s * (S[0]! - 8), S[1]! - 6, S[2]!], [s * (S[0]! - 62), S[1]! + 18, S[2]! + 18], 59, 53));
+  const deltoid = pair((s) => cone([s * (S[0]! - 4), S[1]! - 8, S[2]!], [s * (S[0]! + 4), S[1]! - 54, S[2]! - 40], 56, 52));
   const scap = pair((s) => egg([s * 84, 1008, 566], X, Y, 58, 84, 38)), pec = pair((s) => egg([s * 78, 1000, 396], X, Y, 72, 58, 34)), lat = pair((s) => cone([s * 128, 1020, 492], [s * 122, 860, 494], 52, 44));
   const nape = union([cone([-34, 1098, 540], [34, 1098, 540], 52, 52), cone([0, 1100, 536], [0, 1166, 524], 66, 66)], 24);
   return { core: ((x, y, z) => { let d = smin(core(x, y, z), yoke(x, y, z), 46); d = smin(d, nape(x, y, z), 30); d = smin(d, trap(x, y, z), 30); d = smin(d, scap(x, y, z), 34); d = smin(d, pec(x, y, z), 36); return smin(d, lat(x, y, z), 40); }) as F, arm: ((x, y, z) => smin(smin(cap(x, y, z), inner(x, y, z), 14), deltoid(x, y, z), 20)) as F };
 })();
-export const shirtBase: F = (x, y, z) => smin(torso.core(x, y, z), torso.arm(x, y, z), 26);
+export const shirtBase: F = (x, y, z) => smin(torso.core(x, y, z), torso.arm(x, y, z), 46);
 /** Stand and turned-down fall of an open, soft collar. */
 export const collar: F = (x, y, z) => {
   const cz = 508 - (y - 1150) * 0.12, a = Math.atan2(x, -(z - cz)), aa = Math.abs(a), r = Math.hypot(x / 0.97, (z - cz) / 1.03), n = perlin(Math.sin(a) * 2 + 3, Math.cos(a) * 2, y * 0.02) * 3;
@@ -35,7 +35,7 @@ const pockets = (x: number, y: number) => { const dx = Math.abs(x) - 78, dy = y 
 /** Shirt without its collar: the braces run underneath the fall. */
 export const shirtBody: F = (x, y, z) => {
   const b = shirtBase(x, y, z); if (Math.abs(b) > 40) return b;
-  const a = Math.atan2(x, -(z - 488)), side = Math.abs(Math.sin(a)), front = Math.max(0, Math.cos(a)), back = Math.max(0, -Math.cos(a)), sx = x < 0 ? -1 : 1, q = x < 0 ? 3.7 : 0;
+  const a = Math.atan2(x, -(z - 488)), side = Math.abs(Math.sin(a)), front = Math.max(0, Math.cos(a)), back = Math.max(0, -Math.cos(a)), sx = 2 * smoothstep(-42, 42, x) - 1, q = 3.7 * smoothstep(42, -42, x); // left and right differ, but the cloth is one piece
   const n = fbm(x * 0.0085 + 3.1, y * 0.0085, z * 0.0085 + q, 3), n2 = perlin(x * 0.021 + 8, y * 0.021 + q, z * 0.021);
   let f = 0;
   // blouse over the belt: gathers running down into the waistband
@@ -46,7 +46,7 @@ export const shirtBody: F = (x, y, z) => {
   const px = Math.abs(x) - 146, py = y - 1015, pr = Math.hypot(px, py), pa = Math.atan2(py, -px), arm = smoothstep(10, 45, pr) * Math.exp(-pr / 88);
   f += crest(pa * (6.5 - 0.6 * sx) + n * 6 + q) * 15 * arm * (0.75 * front + back) * smoothstep(1090, 1040, y);
   // long drape down the back between the braces, pulled forward by the arms
-  f += crest(x * 0.058 + (y - 900) * 0.026 * sx + n * 9) * 8 * back ** 1.5 * smoothstep(1060, 980, y) * smoothstep(770, 850, y) + crest(y * 0.052 + Math.abs(x) * 0.03 + n * 8) * 5.5 * back * bell(y - 1040, 40) * smoothstep(120, 60, Math.abs(x));
+  f += crest(x * 0.058 + (y - 900) * 0.009 * sx + n * 9) * 8 * back ** 1.5 * smoothstep(1060, 980, y) * smoothstep(770, 850, y) + crest(y * 0.052 + Math.abs(x) * 0.03 + n * 8) * 5.5 * back * bell(y - 1040, 40) * smoothstep(120, 60, Math.abs(x));
   // where the sleeve is set in: gathered on top, a stepped seam
   const sr = Math.hypot(Math.abs(x) - S[0]!, y - S[1]!, z - S[2]!); f += crest(Math.atan2(y - S[1]!, z - S[2]!) * 6 + n * 5) * 3.5 * bell(sr - 66, 16) * smoothstep(150, 185, Math.abs(x));
   const seam = Math.abs(x) - 158 - 10 * smoothstep(1060, 960, y); f += -1.8 * bell(seam, 2.6) + 1.2 * bell(seam + 5, 4);
@@ -126,12 +126,12 @@ export const EYE: V = [32, 1329, 411];
 export const headBase: F = (() => {
   const pair = (f: (s: number) => F): F => { const a = f(-1), b = f(1); return (x, y, z) => (x < 0 ? a(x, y, z) : b(x, y, z)); };
   const skull = egg([0, 1372, 496], X, Y, 75, 87, 97), face = egg([0, 1302, 460], X, Y, 64, 82, 65), jaw = pair((s) => chain([[[s * 58, 1292, 486], 17], [[s * 49, 1254, 466], 17], [[s * 14, 1229, 418], 17]], 14)), chin = egg([0, 1233, 412], X, Y, 25, 17, 18);
-  const occiput = egg([0, 1345, 512], X, Y, 71, 62, 84), cheek = pair((s) => chain([[[s * 42, 1307, 420], 15], [[s * 57, 1311, 440], 13], [[s * 67, 1318, 474], 11]], 10)), brow = pair((s) => chain([[[s * 10, 1345, 403], 9], [[s * 34, 1351, 407], 9.5], [[s * 56, 1341, 430], 9]], 8)), socket = pair((s) => ball([s * 33, 1327, 398], 13.5));
+  const occiput = egg([0, 1346, 513], X, Y, 75, 60, 88), cheek = pair((s) => chain([[[s * 42, 1307, 420], 15], [[s * 57, 1311, 440], 13], [[s * 67, 1318, 474], 11]], 10)), brow = pair((s) => chain([[[s * 10, 1345, 403], 9], [[s * 34, 1351, 407], 9.5], [[s * 56, 1341, 430], 9]], 8)), socket = pair((s) => ball([s * 33, 1327, 398], 13.5));
   const nose = union([cone([0, 1340, 402], [0, 1298, 381], 7.5, 10), ball([0, 1293, 379], 11), egg([-11, 1290, 389], X, Y, 7.5, 7, 10), egg([11, 1290, 389], X, Y, 7.5, 7, 10)], 6), nostril = pair((s) => ball([s * 7, 1282, 382], 3.6));
   const muzzle = egg([0, 1262, 411], X, Y, 29, 25, 22), lipU = cone([-20, 1266, 397], [20, 1266, 397], 4.5, 4.5), lipL = cone([-17, 1256, 398], [17, 1256, 398], 5.5, 5.5);
   const lid = pair((s) => { const e: V = [s * EYE[0], EYE[1], EYE[2]], b = ball(e, 14.6), sl = norm([0, 1, -0.25]); void sl; return b; }), slit = pair((s) => { const e: V = [s * EYE[0], EYE[1], EYE[2]], b = ball(e, 21); return (x, y, z) => { const q = Math.abs(x) - EYE[0], v = y - e[1] + 1.6 + q * 0.1, w = 1 - (q / 13) ** 2; return Math.max(b(x, y, z), (v > 0 ? v / 2.9 : -v / 2.7) * 2.6 - 2.6 * w, z - e[2]); }; }), bag = pair((s) => cone([s * 22, 1315, 404], [s * 44, 1316, 411], 4, 4));
-  const neck = union([cone([0, 1105, 526], [0, 1262, 498], 62, 54), cone([-24, 1130, 552], [-27, 1290, 531], 33, 30), cone([24, 1130, 552], [27, 1290, 531], 33, 30)], 26), scm = pair((s) => cone([s * 62, 1284, 512], [s * 14, 1140, 452], 13, 11)), throat = cone([0, 1236, 440], [0, 1140, 466], 20, 22);
-  const ear = pair((s) => { const c: V = [s * 78, 1322, 507], u = norm([s * 0.12, 0.96, 0.26]), w = norm(cross(u, [s * 0.88, 0, 0.47])), v = cross(w, u); const rim = egg(c, u, v, 32, 7, 18.5), bowl = egg(add(add(c, v, s * (v[0] * s > 0 ? 6 : -6)), u, -2), u, v, 23, 6.5, 12), tr = ball(add(c, w, w[2] < 0 ? 12 : -12), 5), lobe = ball(add(c, u, -29), 7); return (x, y, z) => smin(smin(smax(rim(x, y, z), -bowl(x, y, z), 3), tr(x, y, z), 4), lobe(x, y, z), 6); });
+  const neck = union([cone([0, 1105, 526], [0, 1262, 496], 61, 49), cone([-23, 1130, 552], [-22, 1290, 528], 32, 27), cone([23, 1130, 552], [22, 1290, 528], 32, 27)], 24), scm = pair((s) => cone([s * 62, 1284, 512], [s * 14, 1140, 452], 13, 11)), throat = cone([0, 1236, 440], [0, 1140, 466], 20, 22);
+  const ear = pair((s) => { const c: V = [s * 85, 1318, 507], u = norm([s * 0.16, 0.96, 0.24]), w = norm(cross(u, [s * 0.88, 0, -0.42])), v = cross(w, u); const rim = egg(c, u, v, 32, 7, 18.5), bowl = egg(add(add(c, v, s * (v[0] * s > 0 ? 6 : -6)), u, -2), u, v, 23, 6.5, 12), tr = ball(add(c, w, w[2] < 0 ? 12 : -12), 5), lobe = ball(add(c, u, -29), 7); return (x, y, z) => smin(smin(smax(rim(x, y, z), -bowl(x, y, z), 3), tr(x, y, z), 4), lobe(x, y, z), 6); });
   return (x, y, z) => {
     let d = smin(smin(skull(x, y, z), occiput(x, y, z), 20), face(x, y, z), 26); d = smin(d, jaw(x, y, z), 20); d = smin(d, chin(x, y, z), 12); d = smin(d, cheek(x, y, z), 14); d = smin(d, brow(x, y, z), 9); d = smax(d, -socket(x, y, z), 9);
     d = smin(d, muzzle(x, y, z), 12); d = smin(d, nose(x, y, z), 7); d = smin(d, lid(x, y, z), 3); d = smin(d, bag(x, y, z), 5); d = smax(d, -slit(x, y, z), 0.8); d = smin(d, Math.min(lipU(x, y, z), lipL(x, y, z)), 4); d = smax(d, -nostril(x, y, z), 2);
@@ -144,7 +144,7 @@ export const beardAt = (p: RV, soft = 0): number => {
   return smoothstep(line + 4 + soft * 0.3, line - 6 - soft, y) * smoothstep(low - 24 - soft * 0.6, low + 16, y) * back * lip * smoothstep(1286, 1278, y - 0.35 * ax) ;
 };
 /** Hair showing under the hat: temples, behind the ears, cropped to the nape. */
-export const scalpAt = (p: RV): number => { const ax = Math.abs(p[0]), y = p[1], z = p[2]; return smoothstep(1272, 1290, y + (z < 520 ? (520 - z) * -0.9 : 0)) * smoothstep(456, 470, z) * (ax > 62 ? 1 - smoothstep(1.15, 0.85, Math.hypot((z - 503) / 27, (y - 1322) / 36)) : 1); };
+export const scalpAt = (p: RV): number => { const ax = Math.abs(p[0]), y = p[1], z = p[2]; return smoothstep(1258, 1284, y + (z < 520 ? (520 - z) * -0.9 : 0) + 5 * perlin(p[0] * 0.07, 3, z * 0.07)) * smoothstep(456, 470, z) * (ax > 62 ? 1 - smoothstep(1.15, 0.85, Math.hypot((z - 503) / 27, (y - 1322) / 36)) : 1); };
 export const head: F = (x, y, z) => {
   let d = headBase(x, y, z); if (Math.abs(d) > 25) return d;
   const ax = Math.abs(x), n = perlin(x * 0.09, y * 0.09, z * 0.09);
@@ -152,7 +152,7 @@ export const head: F = (x, y, z) => {
   if (z < 440 && y > 1360) d += 0.8 * bell(((y + n * 3) % 9) - 4.5, 1.3) * smoothstep(1358, 1366, y);
   if (z < 450) { const lx = ax - 52, a = Math.atan2(y - 1328, lx); if (lx > -4 && lx < 22) d += 0.6 * bell(((a * 6 + n) % 1.6) - 0.8, 0.3) * smoothstep(-2, 4, lx) * smoothstep(22, 10, lx); const nl = ax - 15 - (1292 - y) * 0.42; if (y < 1294 && y > 1250) d += 1.5 * bell(nl, 2.6); }
   if (z > 520) d += 0.9 * bell(((y + n * 6 + ax * 0.06) % 21) - 10, 1.8) * smoothstep(1160, 1180, y) * smoothstep(1262, 1240, y) + 0.7 * bell(((y * 0.8 + ax * 0.7 + n * 5) % 15) - 7, 1.2) * smoothstep(1250, 1230, y);
-  d -= n * 0.35 + perlin(x * 0.03, y * 0.03, z * 0.03) * 1.0 + beardAt([x, y, z], 14) * (4.4 + 1.8 * perlin(x * 0.16, y * 0.07, z * 0.16)) + scalpAt([x, y, z]) * (3.2 + 2 * perlin(x * 0.2, y * 0.06, z * 0.2));
+  d -= n * 0.35 + perlin(x * 0.03, y * 0.03, z * 0.03) * 1.0 + beardAt([x, y, z], 14) * (4.4 + 1.8 * perlin(x * 0.16, y * 0.07, z * 0.16)) + scalpAt([x, y, z]) * (2.6 + 0.7 * perlin(x * 0.2, y * 0.06, z * 0.2));
   return d;
 };
 void SHOULDER; void sub;

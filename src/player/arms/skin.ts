@@ -46,7 +46,7 @@ export function createSkinMaterial(live = false): THREE.Material {
   // work grime: worst in folds, broken up
   const grime = clamp(dirt.mul(1.1).add(ln.mul(0.16)).mul(n3.r.mul(1.1).add(0.35)).add(smoothstep(0.62, 0.8, n1.b.mul(0.5).add(n2.r.mul(0.5))).mul(0.1)), 0, 0.8);
   c = mix(c, vec3(0.085, 0.062, 0.045), grime);
-  c = mix(c, vec3(0.225, 0.2, 0.177).mul(n3.r.mul(0.9).add(0.55)), beard.mul(0.8)); // skin seen through grey stubble
+  c = mix(c, vec3(0.15, 0.134, 0.118).mul(n3.r.mul(0.5).add(0.75)), beard.mul(0.86)); // skin seen through grey stubble
   // light that leaks into occluded folds comes back red
   c = c.mul(pow(max(ao, 0.08), vec3(0.0, 0.07, 0.1)));
 

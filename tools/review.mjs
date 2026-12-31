@@ -17,6 +17,7 @@ export const VIEWS = {
   11: ['heavy rain by the mower', `D.teleport(17,-40,74); D.weather('heavyRain', 1); await D.step(30); cam(15.5,-43.5,60,1.0,-9,46); await D.step(120)`],
   12: ['birches, high sun', `cam(59,112,25,1.5,8,55)`],
   13: ['golden hour, washing line', `cam(9,2,30,1.5,-3,50); await D.step(2); D.sun('golden'); await D.step(40)`],
+  15: ['the driver from behind', `D.teleport(17,-40,74); await D.step(20); cam(15.9,-43,60,1.2,0,32); await D.step(20)`],
   14: ['moonlight, house', `cam(22,-14,75,1.6,3,52); await D.step(2); D.sun('night'); await D.step(40)`],
 };
 const ids = only.length ? only : Object.keys(VIEWS).map(Number), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] }), page = await b.newPage({ viewport: { width: w, height: h } }), errs = new Map(); setTimeout(() => { console.log('LIMIT'); process.exit(1); }, 170000);

@@ -24,13 +24,13 @@ export function createMowerMaterials(): MowerMaterials {
     const S: N = noise3(q.mul(vec3(23, 1.7, 23))).toVar(), L: N = noise3(q.mul(vec3(19, 27, 1.3))).toVar();
     const up = clamp(normalGeometry.y, 0, 1).mul(clamp(tint.a, 0, 1)).toVar();
     const n = B.r.sub(0.5).mul(0.95).add(F.r.sub(0.5).mul(0.75));
-    const stone = smoothstep(0.2, 0.08, B.g).mul(smoothstep(0.5, 0.66, A.a.add(F.r.sub(0.5).mul(0.4)))).mul(0.42); // rare isolated chips on open panels
+    const stone = smoothstep(0.2, 0.08, B.g).mul(smoothstep(0.5, 0.66, A.a.add(F.r.sub(0.5).mul(0.4)))).mul(0.5); // rare isolated chips on open panels
     const chip = aux.x.mul(0.74).add(n).add(stone).sub(0.5).toVar();
     const primer = smoothstep(0, 0.03, chip).toVar(), steel = smoothstep(0.07, 0.11, chip).toVar();
     const rust = steel.mul(smoothstep(0.38, 0.56, B.a.mul(0.5).add(A.r.mul(0.5)).add(aux.y.mul(0.25)).add(aux.w.mul(0.2)))).toVar();
-    const base = tint.rgb.mul(B.r.mul(0.24).add(A.a.mul(0.16)).add(0.8));
-    const chalk = clamp(up.mul(A.r.mul(1.5).add(B.r.mul(0.5)).add(F.r.mul(0.3)).sub(0.42)), 0, 0.85).toVar();
-    const faded = mix(base, vec3(lum(base)), 0.1).mul(0.95).add(vec3(0.045, 0.027, 0.018));
+    const base = tint.rgb.mul(B.r.mul(0.12).add(A.a.mul(0.12)).add(F.a.mul(0.1)).add(0.83)).mul(vec3(1, 0.86, 0.84));
+    const wipe: N = noise3(vec3(q.x.mul(2.1), q.y.mul(2.1), q.z.mul(0.55)).add(0.63)).toVar(), chalk = clamp(up.mul(A.r.mul(0.7).add(wipe.r.mul(0.7)).add(B.r.mul(0.45)).add(F.r.mul(0.5)).sub(0.62)), 0, 0.8).toVar();
+    const faded = mix(base, vec3(lum(base)), 0.16).mul(0.97).add(vec3(0.03, 0.021, 0.016));
     let c: N = mix(base, faded, chalk);
     // rust weeping from fasteners and seams, broken into runs
     const weep = clamp(aux.w.mul(1.25).add(S.r.sub(0.5).mul(1.5)).sub(0.32), 0, 1).mul(smoothstep(0.02, 0.2, aux.w)).mul(0.85).toVar();
@@ -53,7 +53,7 @@ export function createMowerMaterials(): MowerMaterials {
     r = mix(r, float(0.72), primer); r = mix(r, float(0.4).add(F.r.sub(0.5).mul(0.3)), steel); r = mix(r, float(0.88), rust); r = mix(r, float(0.94), max(dust, mud));
     paint.roughnessNode = clamp(r, 0.18, 1);
     paint.metalnessNode = steel.mul(rust.oneMinus()).mul(max(dust, mud).oneMinus());
-    const h = A.r.mul(0.0011).add(primer.mul(-0.00009).add(steel.mul(-0.00007)).add(rust.mul(F.b).mul(0.00016)).add(mud.mul(B.b.mul(0.0011).add(F.r.mul(0.0007)))).add(F.b.mul(0.000014)).sub(scr.mul(0.00001)).mul(k));
+    const h = A.r.mul(0.0011).add(primer.mul(-0.00009).add(steel.mul(-0.00007)).add(rust.mul(F.b).mul(0.00016)).add(mud.mul(B.b.mul(0.0011).add(F.r.mul(0.0007)))).add(F.b.mul(0.000022)).add(B.b.mul(0.00006)).sub(scr.mul(0.00001)).mul(k));
     paint.normalNode = bumpNormal(h);
   }
   // ---- bare, plated and cast metal -----------------------------------------------------------

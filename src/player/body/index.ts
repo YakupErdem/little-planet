@@ -40,7 +40,7 @@ export function createDriver(): DriverAsset {
     const denim = createDenimMaterial(), leather = createLeatherMaterial(), l = legParts!; const cloth = createClothMaterial(); sitting.push(add(p.shirt, cloth)); shoulders(l.shirt); { const s = add(l.shirt, cloth); s.visible = false; upright.push(s); } sitting.push(add(p.denim, denim), add(p.leather, leather));
     for (const [g, mt] of [[l.denim, denim], [l.leather, leather]] as const) { rigLegs(g); const s = new THREE.SkinnedMesh(g, mt); s.bind(legs.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.visible = false; object.add(s); upright.push(s); }
     { const h = add(harness(p.leather), leather); h.visible = false; upright.push(h); } add(p.head, createSkinMaterial(), true); add(buildHat(), createStrawMaterial(), true);
-    add(buildBeard(p.head, 2900), createHairMaterial([0.15, 0.135, 0.12], [0.46, 0.44, 0.41], 2.2), true, false).renderOrder = 2; view();
+    add(buildBeard(p.head, 6200), createHairMaterial([0.15, 0.135, 0.12], [0.46, 0.44, 0.41], 2.2), true, false).renderOrder = 2; view();
   };
   // In first person the head writes neither colour nor depth; shadow passes use their own material, so the hat still shades the lap.
   const ghost = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), own = new Map<THREE.SkinnedMesh, THREE.Material>();

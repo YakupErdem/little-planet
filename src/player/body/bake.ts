@@ -34,7 +34,7 @@ const wind = (x: number, z: number, cz: number) => Math.atan2(x, -(z - cz));
 
 const shirtM = build('shirt', shirt, [-270, 712, 300], [270, 1215, 640], 2.8, 18500, (p, g) => {
   const cv = curvature(shirt, p, g, 9), ao = ambient(p, g, [6, 16, 40, 90]), sleeve = smoothstep(150, 200, Math.abs(p[0]));
-  return { uv: [wind(p[0], p[2], 488) * 0.145, p[1] * 1e-3], a: [clamp(ao * 1.08), clamp(-cv * 0.16 + 0.35 * smoothstep(0.3, 1, g[1]) * smoothstep(1000, 1100, p[1])), 1, 0], w: torsoW(p), b: [sleeve, 0, 0, 0] };
+  return { uv: [Math.atan2(p[0], p[2] - 488) * 0.145 /* closes at the front, under the placket */, p[1] * 1e-3], a: [clamp(ao * 1.08), clamp(-cv * 0.16 + 0.35 * smoothstep(0.3, 1, g[1]) * smoothstep(1000, 1100, p[1])), 1, 0], w: torsoW(p), b: [sleeve, 0, 0, 0] };
 });
 const denimM = build('denim', denim, [-430, 395, -180], [430, 872, 690], 2.8, 17500, (p, g) => {
   const cv = curvature(denim, p, g, 8), ao = ambient(p, g, [6, 16, 40, 90]), q: V = [Math.abs(p[0]), p[1], p[2]], kd = len(sub(q, add(KNEE, [0, 30, -30]))), sh = sub(ANKLE, KNEE), t2 = dot(sub(q, KNEE), sh) / dot(sh, sh);

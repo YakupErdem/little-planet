@@ -19,6 +19,6 @@ export function createClothMaterial(live = false): THREE.Material {
   const stain = smoothstep(0.55, 0.72, n.b.mul(0.35).add(n.r.mul(0.65))).mul(0.28).add(layer.mul(smoothstep(0.45, 0.7, f.r)).mul(0.13)); c = mix(c, vec3(0.15, 0.115, 0.075), stain.clamp(0, 0.4));
   const fuzz = float(1).sub(max(normalView.dot(positionViewDirection), 0)).pow(3).mul(0.32);
   m.colorNode = c.mul(ao.mul(0.35).add(0.65)).mul(fuzz.add(1));
-  m.normalNode = bumpNormal(prof.mul(0.00009).mul(fade).add(f.r.mul(0.0007)).add(f.a.mul(0.0003)).add(slubX.add(slubY).mul(0.00008)).add(st.mul(0.0002)));
+  m.normalNode = bumpNormal(prof.mul(0.00009).mul(fade).add(f.r.mul(0.00022)).add(f.a.mul(0.00008)).add(n.r.mul(0.0016)).add(slubX.add(slubY).mul(0.00008)).add(st.mul(0.0002)));
   m.roughnessNode = float(0.92).sub(wear.mul(0.08)); m.aoNode = ao; void vec2; return m;
 }
