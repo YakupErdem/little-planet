@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { U, W } from '../core/uniforms.ts';
-import { ambientAt, hash31, noise3, pondDepth, rotateAround, sunColorAt, surfaceA } from '../core/shaderLib.ts';
+import { ambientAt, hash31, noise3c, pondDepth, rotateAround, sunColorAt, surfaceA } from '../core/shaderLib.ts';
 import { gustAt } from '../core/wind.ts';
 import { Rng } from '../core/rng.ts';
 import { openSky } from './wetness.ts';
@@ -113,7 +113,7 @@ export class Fx {
       const cnt = uniform(0); this.leafK = cnt;
       m.vertexNode = Fn(() => {
         const r = attribute('iR', 'vec4'), B = 13, k = floor(r.x.mul(3.99)).mul(0.25).add(0.5), rel = fract(r.xyz.mul(B).add(this.leafOff.mul(k)).sub(U.camPos).div(B)).sub(0.5).mul(B), hy = dot(rel, U.camUp), flat = rel.sub(U.camUp.mul(hy)), dir = normalize(U.camPos.add(flat));
-        const t = U.time.mul(r.y.mul(0.7).add(0.7)).add(r.z.mul(40)), alt = sin(t.mul(0.61)).mul(0.5).add(0.5).mul(r.y.mul(2.4).add(0.35)).add(sin(t.mul(2.7)).mul(0.12)), gr = surfaceA(dir).x.add(R).add(0.1), sway = noise3(dir.mul(1.7).add(t.mul(0.03))).xyz.sub(0.5).mul(0.9), p = dir.mul(gr.add(alt)).add(sway).toVar();
+        const t = U.time.mul(r.y.mul(0.7).add(0.7)).add(r.z.mul(40)), alt = sin(t.mul(0.61)).mul(0.5).add(0.5).mul(r.y.mul(2.4).add(0.35)).add(sin(t.mul(2.7)).mul(0.12)), gr = surfaceA(dir).x.add(R).add(0.1), sway = noise3c(dir.mul(1.7).add(t.mul(0.03))).xyz.sub(0.5).mul(0.9), p = dir.mul(gr.add(alt)).add(sway).toVar();
         const ax = normalize(hash31(r.xyz.mul(77)).sub(0.5).add(0.01)), sz = r.z.mul(0.026).add(0.03), l0 = vec3(positionGeometry.x.mul(0.62), positionGeometry.y.sub(0.5), abs(positionGeometry.x).mul(0.25)).mul(sz), q = p.add(rotateAround(l0, ax, t.mul(6.1))), d = length(p.sub(U.camPos));
         const on = step(r.w, cnt).mul(smoothstep(B * 0.5, B * 0.38, length(rel))).mul(smoothstep(0.4, 0.8, d)); vA.assign(vec4(positionGeometry.x.mul(2), positionGeometry.y, on, r.x)); vP.assign(q); vN.assign(rotateAround(vec3(0, 0, 1), ax, t.mul(6.1))); return select(on.lessThan(0.01), vec4(0, 0, -2, 1), clipOf(q));
       })();

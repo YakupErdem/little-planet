@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
-import { ambientAt, hash31, noise3, PLANET_RADIUS as R, pondDepth, skyRadiance, sunColorAt, surfaceA } from '../core/shaderLib.ts';
+import { ambientAt, hash31, noise3c, PLANET_RADIUS as R, pondDepth, skyRadiance, sunColorAt, surfaceA } from '../core/shaderLib.ts';
 import { cloudGlimpse } from '../sky/Clouds.ts';
 const { Fn, If, Loop, Break, vec2, vec3, vec4, float, floor, fract, sin, exp, mix, smoothstep, clamp, max, dot, sqrt, normalize, length, reflect, step, uniformArray, select, int } = TSL;
 
@@ -28,7 +28,7 @@ const ripples = /*@__PURE__*/ Fn(([P, up]: N) => {
     const e = uRing.element(i), age = U.time.sub(e.w).toVar();
     If(age.lessThan(3.2), () => { const d = P.sub(e.xyz), r = length(d).toVar(), x = r.sub(age.mul(0.36)).toVar(), env = exp(x.mul(x).mul(-150)).mul(exp(age.mul(-1.25))).mul(smoothstep(0, 0.12, age)); s.addAssign(d.div(max(r, 0.01)).mul(sin(x.mul(95)).mul(env).mul(uForce.element(i)))); });
   });
-  const n = noise3(P.mul(2.3).add(W.windDrift.mul(0.05))).xyz.add(noise3(P.mul(5.1).sub(W.windDrift.mul(0.08))).xyz).sub(1); s.addAssign(n.mul(U.wind.mul(0.028)));
+  const n = noise3c(P.mul(2.3).add(W.windDrift.mul(0.05))).xyz.add(noise3c(P.mul(5.1).sub(W.windDrift.mul(0.08))).xyz).sub(1); s.addAssign(n.mul(U.wind.mul(0.028)));
   return s.sub(up.mul(dot(s, up)));
 });
 
@@ -70,7 +70,7 @@ export const rainbow = /*@__PURE__*/ Fn(([rd, dist]: N) => {
   const band = (x: N, m: number, w: number) => exp(x.sub(m).div(w).pow(2).negate());
   const bow = vec3(band(a, 42.1, 0.75), band(a, 41.35, 0.7), band(a, 40.55, 0.75)).add(vec3(0.16, 0, 0.2).mul(band(a, 39.9, 0.5))), second = vec3(band(a, 50.4, 1), band(a, 51.4, 1), band(a, 52.5, 1.1)).mul(0.26);
   const inside = smoothstep(42, 38, a).mul(0.035); // the sky is a little brighter within
-  const lit = max(sunColorAt(U.camPos), sunColorAt(U.camPos.add(rd.mul(9)))), patchy = noise3(rd.mul(0.55).add(0.2)).r.mul(1.1).add(0.35).clamp(0, 1);
+  const lit = max(sunColorAt(U.camPos), sunColorAt(U.camPos.add(rd.mul(9)))), patchy = noise3c(rd.mul(0.55).add(0.2)).r.mul(1.1).add(0.35).clamp(0, 1);
   return bow.add(second).add(inside).mul(lit).mul(W.rainbow).mul(patchy).mul(exp(dist.mul(-0.05)).oneMinus()).mul(smoothstep(-0.32, -0.12, dot(rd, up))).mul(0.032);
 });
 void fract; void select;

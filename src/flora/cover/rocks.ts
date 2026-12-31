@@ -4,7 +4,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Rng } from '../../core/rng.ts';
 import { fbm, perlin, ridged } from '../../core/noise.ts';
 import { TSL, type N } from '../../core/tsl.ts';
-import { bumpNormal, noise3 } from '../../core/shaderLib.ts';
+import { bumpNormal, noise3c } from '../../core/shaderLib.ts';
 import { type CoverPlacement } from './plantMaterial.ts';
 const { attribute, float, vec3, mix, smoothstep, normalWorld, positionGeometry, dot, clamp, max } = TSL;
 
@@ -70,7 +70,7 @@ export function rockMaterial(place: CoverPlacement): THREE.MeshStandardNodeMater
   m.positionNode = place.position;
   const aux = attribute('paux', 'vec4'), rnd = place.rand, size = rnd.w, up = TSL.normalize(TSL.positionWorld);
   const p = positionGeometry.mul(size).add(vec3(rnd.x.mul(3.1), rnd.y.mul(5.3), aux.z.mul(7))); // metres, decorrelated per stone
-  const a = noise3(p.mul(1.35)), b = noise3(p.mul(5.1).add(0.37)), c = noise3(p.mul(17)), f = noise3(p.mul(47));
+  const a = noise3c(p.mul(1.35)), b = noise3c(p.mul(5.1).add(0.37)), c = noise3c(p.mul(17)), f = noise3c(p.mul(47));
   const nUp = dot(normalWorld, up), h = positionGeometry.y.mul(size); // height above the soil, metres
   const grey = mix(vec3(0.115, 0.112, 0.104), vec3(0.205, 0.185, 0.15), smoothstep(0.35, 0.65, a.r)).mul(mix(0.78, 1.18, rnd.y));
   const warm = mix(grey, vec3(0.17, 0.115, 0.068), smoothstep(0.52, 0.76, b.r).mul(0.5).mul(rnd.x.mul(0.8).add(0.2)));
@@ -81,12 +81,12 @@ export function rockMaterial(place: CoverPlacement): THREE.MeshStandardNodeMater
   let col: N = warm.mul(grain).add(speck.mul(0.06)).mul(float(1).sub(mica.mul(0.35)));
   col = col.mul(float(1).sub(aux.x.mul(0.5))).mul(float(1).sub(crack.mul(0.7)));
   // crustose lichen: ragged thalli with a paler growing edge, on light-facing dry rock
-  const lf = noise3(p.mul(2.15).add(0.71)), cell = lf.g.add(b.r.sub(0.5).mul(0.5)).add(c.r.sub(0.5).mul(0.16)), exposure = smoothstep(0.02, 0.09, h).mul(smoothstep(-0.35, 0.35, nUp));
+  const lf = noise3c(p.mul(2.15).add(0.71)), cell = lf.g.add(b.r.sub(0.5).mul(0.5)).add(c.r.sub(0.5).mul(0.16)), exposure = smoothstep(0.02, 0.09, h).mul(smoothstep(-0.35, 0.35, nUp));
   const pick = smoothstep(0.4, 0.56, a.r.add(rnd.x.mul(0.18)));
   const thal = smoothstep(0.34, 0.31, cell).mul(pick).mul(exposure), rim = smoothstep(0.2, 0.31, cell).mul(thal);
   const lich = mix(vec3(0.17, 0.18, 0.125), vec3(0.32, 0.335, 0.255), rim).mul(mix(0.6, 1.3, c.r)).mul(mix(0.8, 1.2, f.r));
   col = mix(col, lich, thal.mul(0.86));
-  const oc = noise3(p.mul(3.6).add(0.13)), orange = smoothstep(0.24, 0.2, oc.g.add(c.a.sub(0.5).mul(0.3)).add(b.r.sub(0.5).mul(0.2))).mul(smoothstep(0.54, 0.64, lf.r)).mul(exposure);
+  const oc = noise3c(p.mul(3.6).add(0.13)), orange = smoothstep(0.24, 0.2, oc.g.add(c.a.sub(0.5).mul(0.3)).add(b.r.sub(0.5).mul(0.2))).mul(smoothstep(0.54, 0.64, lf.r)).mul(exposure);
   col = mix(col, vec3(0.31, 0.14, 0.018).mul(mix(0.55, 1.3, c.r)), orange.mul(0.85));
   // moss: at the foot, in joints and on ledges; strength per stone from local moisture (rand.z)
   const wet = rnd.z, mossAt = smoothstep(0.13, 0.0, h.sub(b.r.sub(0.4).mul(0.16)).div(max(size, 0.15)).mul(0.9)).mul(1.1).add(aux.x.mul(0.55)).add(smoothstep(0.55, 1, nUp).mul(0.42)).mul(wet.mul(1.25).add(0.05)).mul(smoothstep(0.02, 0.3, size).mul(0.45).add(0.55));

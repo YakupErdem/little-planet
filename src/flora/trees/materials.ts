@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../../core/tsl.ts';
 import { U } from '../../core/uniforms.ts';
-import { noise3, windAt } from '../../core/shaderLib.ts';
+import { noise3c, windAt } from '../../core/shaderLib.ts';
 import { worldVelocity } from '../../core/velocity.ts';
 import { FoliageMaterial } from '../../materials/FoliageMaterial.ts';
 import { leafAtlas } from './leafAtlas.ts';
@@ -42,7 +42,7 @@ interface BarkIO { t: N; h: N; m: N; r: N; ao: N; rnd: N; sp: N; n1: N; n2: N; n
 /** Common bark plumbing: relief map, thickness-dependent detail strength, crevice occlusion. */
 function bark(rel: Relief, strength: number, shadeFn: (b: BarkIO) => { color: N; rough: N; bump?: N }): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(), aux = attribute('aux', 'vec4'), t = texture(rel.tex, uv()), p = positionGeometry;
-  const r = aux.x.mul(aux.x).mul(0.5), n1 = noise3(p.mul(0.27)), n2 = noise3(p.mul(1.3).add(0.37)), n3 = noise3(p.mul(vec3(9.7, 5.3, 9.7)));
+  const r = aux.x.mul(aux.x).mul(0.5), n1 = noise3c(p.mul(0.27)), n2 = noise3c(p.mul(1.3).add(0.37)), n3 = noise3c(p.mul(vec3(9.7, 5.3, 9.7)));
   const io: BarkIO = { t, h: t.b, m: t.a, r, ao: aux.y, rnd: aux.z, sp: aux.w, n1, n2, n3, up: dot(normalWorldGeometry, normalize(TSL.positionWorld)), shade: smoothstep(0.15, -0.55, dot(normalWorldGeometry, U.sunDir)), p };
   const o = shadeFn(io), k = float(o.bump ?? 1).mul(mix(0.35, 1, smoothstep(0.006, 0.09, r))).mul(strength);
   sway(m, false); m.colorNode = o.color.mul(n3.r.mul(0.75).add(n3.b.mul(0.55)).add(0.35)); m.roughnessNode = o.rough; m.metalness = 0;
@@ -126,7 +126,7 @@ export const leafMaterial = once(() => {
 
 /** Apples, berries, cones, fungi: vertex tint (sqrt linear) + aux (x gloss, y ao, z random, w blush/ring). */
 export const fruitMaterial = once(() => {
-  const m = new THREE.MeshPhysicalNodeMaterial(), tint = attribute('tint', 'vec4'), aux = attribute('aux', 'vec4'), n = noise3(positionGeometry.mul(4.3)), n2 = noise3(positionGeometry.mul(19));
+  const m = new THREE.MeshPhysicalNodeMaterial(), tint = attribute('tint', 'vec4'), aux = attribute('aux', 'vec4'), n = noise3c(positionGeometry.mul(4.3)), n2 = noise3c(positionGeometry.mul(19));
   const c = tint.rgb.mul(tint.rgb);
   m.colorNode = c.mul(mix(0.72, 1.28, n.r)).mul(mix(1, n2.r.mul(0.7).add(0.65), aux.x.oneMinus())).add(smoothstep(0.7, 0.78, n2.b).mul(aux.x).mul(0.05));
   m.roughnessNode = mix(0.92, 0.33, aux.x).add(n.a.mul(0.1)); m.aoNode = aux.y;

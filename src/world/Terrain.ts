@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { terrainHeight } from '../core/baked.ts';
-import { noise3, pondDepth, surfaceA, surfaceB } from '../core/shaderLib.ts';
+import { noise3c, pondDepth, surfaceA, surfaceB } from '../core/shaderLib.ts';
 import { W } from '../core/uniforms.ts';
 import { openSky } from '../weather/wetness.ts';
 import type { CutMask } from './CutMask.ts';
@@ -39,7 +39,7 @@ export function createTerrain(cut: CutMask): THREE.Group {
 function groundMaterial(cut: CutMask): THREE.Material {
   const m = new THREE.MeshStandardNodeMaterial(); m.name = 'ground';
   const dir = normalize(positionWorld), A = surfaceA(dir).toVar('sA'), B = surfaceB(dir).toVar('sB'), C = cut.sample(dir).toVar('sC');
-  const p = positionWorld, macro = noise3(p.mul(0.11)).toVar('nMacro'), mid = noise3(p.mul(0.9)).toVar('nMid'), fine = noise3(p.mul(4.3)).toVar('nFine'), grit = noise3(p.mul(17)).toVar('nGrit');
+  const p = positionWorld, macro = noise3c(p.mul(0.11)).toVar('nMacro'), mid = noise3c(p.mul(0.9)).toVar('nMid'), fine = noise3c(p.mul(4.3)).toVar('nFine'), grit = noise3c(p.mul(17)).toVar('nGrit');
   const soil = smoothstep(0.28, 0.72, B.x.add(mid.r.sub(0.5).mul(0.5)).add(fine.a.sub(0.5).mul(0.35))).toVar('soilK');
   // rain soaks in unevenly; the banks of puddles stay dark and slick
   const pond = pondDepth(dir).toVar('sPond'), rain = W.wetSoil.mul(openSky(p)).toVar('sRain'), bank = smoothstep(-0.05, 0.004, pond.add(mid.r.sub(0.5).mul(0.03))).mul(smoothstep(0.02, 0.2, W.puddle)).toVar('sBank');
@@ -65,7 +65,7 @@ function groundMaterial(cut: CutMask): THREE.Material {
   // Relief from real slopes in world space. Screen derivatives are constant over 2 x 2 pixels, which the upscaler would show as blocks.
   const relief = (q: N): N => {
     // slopes of a linearly filtered texture jump at every texel and draw a weave: ease inside each texel, and turn the fine layer off the grid
-    const eased = (x: N) => { const c = x.mul(64).sub(0.5), i = floor(c), w = c.sub(i); return noise3(i.add(w.mul(w).mul(w.mul(-2).add(3))).add(0.5).div(64)); };
+    const eased = (x: N) => { const c = x.mul(64).sub(0.5), i = floor(c), w = c.sub(i); return noise3c(i.add(w.mul(w).mul(w.mul(-2).add(3))).add(0.5).div(64)); };
     const turned = vec3(q.x.mul(0.8).sub(q.z.mul(0.6)), q.x.mul(0.36).add(q.y.mul(0.8)).add(q.z.mul(0.48)), q.x.mul(0.48).sub(q.y.mul(0.6)).add(q.z.mul(0.64)));
     const f = eased(q.mul(4.3)), g = eased(turned.mul(11)), mb = mid.b;
     const pb = smoothstep(0.42, 0.22, f.g.add(mb.mul(0.22))).mul(smoothstep(0.35, 0.7, mid.a.add(soil.mul(0.25)))).mul(soil);

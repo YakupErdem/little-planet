@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { TSL } from '../core/tsl.ts';
 import { PLANET_RADIUS as R } from '../core/constants.ts';
-import { hash31, noise3, rotateAround, surfaceA } from '../core/shaderLib.ts';
+import { hash31, noise3c, rotateAround, surfaceA } from '../core/shaderLib.ts';
 import { U } from '../core/uniforms.ts';
 import { worldVelocity } from '../core/velocity.ts';
 import { FoliageMaterial } from '../materials/FoliageMaterial.ts';
@@ -33,7 +33,7 @@ export class Clippings {
       const s = attribute('sA', 'vec4'), sv = attribute('sV', 'vec4'), age = U.time.sub(s.w), r = hash31(s.xyz.mul(131).add(sv.w)).toVar(), r2 = hash31(sv.xyz.mul(37).add(s.w)).toVar();
       const k = float(DRAG).mul(r.x.mul(1.1).add(0.55)).toVar(), up0 = normalize(s.xyz), e = exp(k.mul(age).negate()), vt = up0.mul(float(-G).div(k)); // terminal velocity
       const p = s.xyz.add(sv.xyz.sub(vt).mul(e.oneMinus()).div(k)).add(vt.mul(age)).toVar();
-      const turb = noise3(p.mul(0.9).add(U.time.mul(0.23))).xyz.sub(0.5).mul(smoothstep(0, 0.5, age).mul(0.32)); p.addAssign(turb);
+      const turb = noise3c(p.mul(0.9).add(U.time.mul(0.23))).xyz.sub(0.5).mul(smoothstep(0, 0.5, age).mul(0.32)); p.addAssign(turb);
       const up = normalize(p).toVar(), sa = surfaceA(up).toVar(), gr = sa.x.add(R + 0.012).add(r.y.mul(0.03)).add(sa.y.mul(sa.z).mul(cut.sample(up).x.oneMinus()).mul(r.z.mul(0.05).add(0.05))), alt = p.length().sub(gr).toVar(), landed = smoothstep(0.03, 0, alt).toVar();
       p.assign(up.mul(max(p.length(), gr)));
       // tumble in the air, lie flat after landing

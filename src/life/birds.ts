@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { Asset, FrameInfo } from '../core/asset.ts';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W as Sky } from '../core/uniforms.ts';
-import { noise3, rotateAround } from '../core/shaderLib.ts';
+import { noise3c, rotateAround } from '../core/shaderLib.ts';
 import { Rng } from '../core/rng.ts';
 import { SUN_DIR, norm, type V3 } from '../core/sphere.ts';
 import { sun } from '../sky/sun.ts';
@@ -26,9 +26,9 @@ const flapWing = (p: N, n: N, span: N, side: N, a1: N, a2: N, shoulder: V3, wris
 
 const plumage = (): THREE.MeshStandardNodeMaterial => {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), tint = varying(attribute('tint', 'vec4')), obj = varying(positionGeometry), vN = varyingProperty('vec3', 'v_birdN');
-  const barbs = noise3(obj.mul(vec3(95, 95, 22))).b.sub(0.5).mul(0.45).add(noise3(obj.mul(34)).r.sub(0.5).mul(0.5));
+  const barbs = noise3c(obj.mul(vec3(95, 95, 22))).b.sub(0.5).mul(0.45).add(noise3c(obj.mul(34)).r.sub(0.5).mul(0.5));
   // sparrow only: dark back streaks, and pale-edged quills on the folded wing
-  const pt = attribute('part', 'vec4'), g = pt.w, streakK = varying(pt.x.mul(step(g, 0.5))), quillK = varying(step(0.5, g).mul(step(g, 1.5)).mul(step(0.5, pt.z))), tuv = varying(attribute('uv', 'vec2')), wob = noise3(obj.mul(42)).r.sub(0.5);
+  const pt = attribute('part', 'vec4'), g = pt.w, streakK = varying(pt.x.mul(step(g, 0.5))), quillK = varying(step(0.5, g).mul(step(g, 1.5)).mul(step(0.5, pt.z))), tuv = varying(attribute('uv', 'vec2')), wob = noise3c(obj.mul(42)).r.sub(0.5);
   const streak = smoothstep(0.15, 0.55, sin(obj.x.mul(980).add(wob.mul(4)))).mul(streakK), q = TSL.fract(tuv.x.mul(4.5)), edge = smoothstep(0.70, 0.95, q), gap = smoothstep(0.12, 0.0, q);
   const c0 = mix(tint.rgb, vec3(0.016, 0.012, 0.010), streak.mul(0.85)), c1 = mix(c0, vec3(0.26, 0.165, 0.085), edge.mul(quillK).mul(0.7)).mul(gap.mul(quillK).mul(0.6).oneMinus());
   m.colorNode = c1.mul(barbs.add(1)); m.roughnessNode = tint.a.add(barbs.mul(0.15)).clamp(0.05, 1);

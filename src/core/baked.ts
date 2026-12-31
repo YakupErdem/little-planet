@@ -5,7 +5,7 @@ import { octEncode, sampleOct } from './sphere.ts';
 import { IRR_DIM, SKY_DIM, TRANS_DIM } from '../sky/atmosphereModel.dims.ts';
 
 export interface Baked {
-  noise3: THREE.Data3DTexture; skyRay: THREE.Data3DTexture; skyMie: THREE.Data3DTexture; irr: THREE.Data3DTexture;
+  /** fine, for relief seen close */ noise3: THREE.Data3DTexture; /** the same field at half the resolution, for everything broad: wind, clouds, tints */ noise3c: THREE.Data3DTexture; skyRay: THREE.Data3DTexture; skyMie: THREE.Data3DTexture; irr: THREE.Data3DTexture;
   trans: THREE.DataTexture; surfA: THREE.DataTexture; surfB: THREE.DataTexture; /** x: fill level at which a point goes under water, y: depth of that hollow when full (m) */ pond: THREE.DataTexture; pondCpu: Uint16Array;
   /** CPU copies: height, grass length factor, grass density, moisture; soil/dry/path/bloom bytes; sun transmittance. */
   height: Float32Array; grass: Float32Array; density: Float32Array; moisture: Float32Array; eco: Uint8Array; transCpu: Float32Array;
@@ -33,9 +33,10 @@ const tex3 = (b: ArrayBuffer, w: number, h: number, d: number) => {
 
 export async function loadBaked(): Promise<Baked> {
   if (baked.noise3) return baked;
-  const [noise, ray, mie, trans, irr, a, b, pd] = await Promise.all(['noise3', 'skyRay', 'skyMie', 'trans', 'irr', 'surfA', 'surfB', 'pond'].map(bin));
-  const n = new THREE.Data3DTexture(new Uint16Array(noise!), 128, 128, 128); n.format = THREE.RGBAFormat; n.type = THREE.HalfFloatType;
+  const [noise, coarse, ray, mie, trans, irr, a, b, pd] = await Promise.all(['noise3', 'noise3c', 'skyRay', 'skyMie', 'trans', 'irr', 'surfA', 'surfB', 'pond'].map(bin));
+  const n = new THREE.Data3DTexture(new Uint16Array(noise!), 96, 96, 96); n.format = THREE.RGBAFormat; n.type = THREE.HalfFloatType;
   baked.noise3 = setup(n, THREE.RepeatWrapping);
+  const nc = new THREE.Data3DTexture(new Uint16Array(coarse!), 64, 64, 64); nc.format = THREE.RGBAFormat; nc.type = THREE.HalfFloatType; baked.noise3c = setup(nc, THREE.RepeatWrapping);
   baked.skyRay = tex3(ray!, SKY_DIM.az, SKY_DIM.view, SKY_DIM.sun);
   baked.skyMie = tex3(mie!, SKY_DIM.az, SKY_DIM.view, SKY_DIM.sun);
   baked.irr = tex3(irr!, IRR_DIM.az, IRR_DIM.n, IRR_DIM.sun);

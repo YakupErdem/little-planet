@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
 import { SUN_DIR } from '../core/sphere.ts';
-import { ambientAt, noise3, skyRadiance, sunColorAt } from '../core/shaderLib.ts';
+import { ambientAt, noise3c, skyRadiance, sunColorAt } from '../core/shaderLib.ts';
 const { Fn, vec2, vec3, vec4, float, uniform, texture, uv, normalize, dot, mix, smoothstep, clamp, max, exp, sqrt, asin, Loop, If, Break, fract, interleavedGradientNoise, screenCoordinate, select, cross, sin, cos } = TSL;
 
 /** Fibres of high cloud run round this axis; its poles, where they would curl up, lie on the terminator. */
@@ -18,10 +18,10 @@ const RV = 2.1, BASE = 1, TOP = 1.62, HALF_PI = Math.PI / 2;
 const drift = (): N => vec3(0.0011, 0.0004, -0.0007).mul(W.cloudT);
 
 /** Weather map: where clouds exist, 0..1, from a virtual position. */
-const coverage = (p: N): N => { const w = noise3(p.mul(0.062).add(drift().mul(0.35)).add(vec3(0.13, 0.4, 0.07))); return smoothstep(0.4, 0.62, w.r.mul(0.72).add(w.a.mul(0.33)).add(W.cover)); };
+const coverage = (p: N): N => { const w = noise3c(p.mul(0.062).add(drift().mul(0.35)).add(vec3(0.13, 0.4, 0.07))); return smoothstep(0.4, 0.62, w.r.mul(0.72).add(w.a.mul(0.33)).add(W.cover)); };
 
 /** Large-scale billow field: Perlin-Worley, ~0..1. */
-const billow = (q: N): N => { const a = noise3(q.mul(0.17)), b = noise3(q.mul(0.43).add(0.31)); return a.r.mul(0.5).add(a.g.oneMinus().mul(0.3)).add(b.g.oneMinus().mul(0.27)); };
+const billow = (q: N): N => { const a = noise3c(q.mul(0.17)), b = noise3c(q.mul(0.43).add(0.31)); return a.r.mul(0.5).add(a.g.oneMinus().mul(0.3)).add(b.g.oneMinus().mul(0.27)); };
 const density = /*@__PURE__*/ Fn(([p, detail]: N) => {
   const h = clamp(p.length().sub(RV + BASE).div(TOP - BASE), 0, 1), cov = coverage(p).toVar(), d = float(0).toVar();
   If(cov.greaterThan(0.02), () => {
@@ -29,9 +29,9 @@ const density = /*@__PURE__*/ Fn(([p, detail]: N) => {
     // stays unsaturated so erosion can reach deep into the flanks
     d.assign(clamp(billow(q).add(cov.mul(0.3)).add(W.overcast.mul(0.34)).sub(0.74).mul(profile.mul(0.5).add(0.5)).add(profile.sub(1).mul(0.3)).mul(2.5), 0, 1));
     If(detail.greaterThan(0.5).and(d.greaterThan(0)), () => {
-      const c0 = noise3(q.mul(0.9).add(0.17)), b = noise3(q.mul(2.1).add(c0.xyz.mul(0.05))), k = clamp(h.mul(5), 0, 1);
+      const c0 = noise3c(q.mul(0.9).add(0.17)), b = noise3c(q.mul(2.1).add(c0.xyz.mul(0.05))), k = clamp(h.mul(5), 0, 1);
       const puff = c0.g.mul(0.46).add(b.g.mul(0.32)).toVar(); // rounded cauliflower lobes: distance from cell centres
-      If(detail.greaterThan(1.5), () => { const c = noise3(q.mul(4.7).add(b.xyz.mul(0.07))), f = noise3(q.mul(11.3).add(c.xyz.mul(0.08))); puff.addAssign(mix(c.r.oneMinus(), c.g, k).mul(0.2).add(mix(f.r.oneMinus(), f.g, k).mul(0.1))); }).Else(() => { puff.addAssign(0.135); });
+      If(detail.greaterThan(1.5), () => { const c = noise3c(q.mul(4.7).add(b.xyz.mul(0.07))), f = noise3c(q.mul(11.3).add(c.xyz.mul(0.08))); puff.addAssign(mix(c.r.oneMinus(), c.g, k).mul(0.2).add(mix(f.r.oneMinus(), f.g, k).mul(0.1))); }).Else(() => { puff.addAssign(0.135); });
       d.assign(clamp(d.sub(puff.mul(float(1.02).sub(d.mul(0.6)))).mul(5.2), 0, 1));
     });
   });
@@ -81,7 +81,10 @@ export class Clouds {
       const up = U.camUp, zero = float(0), d = remap(dReal, up, U.camDip, zero).toVar(), o = up.mul(RV).toVar();
       const mu = dot(d, up).toVar(), out = vec4(0, 0, 0, 1).toVar(), tMean = float(1.6).toVar();
       const shell = (r: number) => sqrt(max(mu.mul(mu).mul(RV * RV).add(r * r - RV * RV), 0)).sub(mu.mul(RV));
-      If(mu.greaterThan(-0.02), () => {
+      // Half the picture is marched each frame, in blocks so that neighbouring rays do the same work; the rest rides along from the last one.
+      const back = (t: N): N => { const P = o.add(d.mul(t)), pu = normalize(this.prevPos), dp = remap(normalize(P.sub(pu.mul(RV))), pu, zero, this.prevDip), c = this.prevRotVP.mul(vec4(dp, 1)).toVar(), q = vec2(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5)); return vec3(q, select(c.w.greaterThan(0).and(q.greaterThan(0).all()).and(q.lessThan(1).all()).and(this.reset.lessThan(0.5)), 1, 0)); };
+      const px = screenCoordinate.xy.div(8).floor(), turn = px.x.add(px.y).add(U.frame).mod(2).lessThan(0.5), rest = back(shell(RV + BASE + 0.22).min(4)).toVar(), march = turn.or(rest.z.lessThan(0.5)).toVar();
+      If(mu.greaterThan(-0.02).and(march), () => {
         const t0 = shell(RV + BASE), t1 = shell(RV + TOP), len = t1.sub(t0).min(1.6), jit = fract(interleavedGradientNoise(screenCoordinate.xy).add(U.frame.mod(64).mul(0.6180339)));
         const T = float(1).toVar(), L = vec3(0).toVar(), wsum = float(1e-4).toVar(), tsum = float(1.6e-4).toVar();
         const cs = dot(d, U.sunDir), hg = (g: number) => float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(cs.mul(2 * g)).max(1e-3).pow(1.5));
@@ -100,7 +103,7 @@ export class Clouds {
             If(den.greaterThan(0.004), () => {
               walk.assign(max(walk, 4));
               let od: N = float(0), ls = 0.016, at = 0;
-              for (let k = 0; k < 4; k++) { at += ls; od = od.add(density(p.add(U.sunDir.mul(at)), float(k < 1 ? 2 : k < 2 ? 1 : 0)).mul(ls)); ls *= 2.3; }
+              for (let k = 0; k < 4; k++) { at += ls; od = od.add(density(p.add(U.sunDir.mul(at)), float(k < 2 ? 1 : 0)).mul(ls)); ls *= 2.3; }
               const h = clamp(p.length().sub(RV + BASE).div(TOP - BASE), 0, 1), k = 17;
               // three octaves of attenuated scattering stand in for multiple scattering
               const s1 = exp(od.mul(-k * 2.6)), s2 = exp(od.mul(-k)).mul(0.62), s3 = exp(od.mul(-k * 0.2)).mul(0.2);
@@ -116,25 +119,25 @@ export class Clouds {
           });
         });
         // cirrus: thin, sheared ice streaks far above
-        const tc = shell(RV + 2.9), pc = o.add(d.mul(tc)), ax = AX, warp = noise3(pc.mul(0.05).add(0.4)), bent = pc.add(warp.xyz.sub(0.5).mul(0.7)), str = bent.sub(ax.mul(dot(bent, ax).mul(0.7))).toVar();
-        const c1 = noise3(pc.mul(0.045).add(drift().mul(0.4))), c2 = noise3(str.mul(0.3).add(c1.xyz.mul(0.12)));
-        const c3 = noise3(str.mul(1.15).add(c2.xyz.mul(0.2))), c4 = noise3(str.mul(4.1).add(c3.xyz.mul(0.16)));
-        const ci = smoothstep(0.42, 0.66, c1.r).mul(smoothstep(0.42, 0.86, c2.r.mul(0.5).add(c3.r.mul(0.34)).add(c4.r.mul(0.2)))).mul(0.42).mul(U.night.mul(-0.6).add(1)).mul(T).mul(W.overcast.oneMinus());
-        L.addAssign(sunC.mul(phase.mul(0.9).add(0.05)).add(amb.mul(0.55)).mul(ci)); T.mulAssign(ci.oneMinus());
+        const tc = shell(RV + 2.9), pc = o.add(d.mul(tc)).toVar(), c1 = noise3c(pc.mul(0.045).add(drift().mul(0.4))).toVar(), field = smoothstep(0.42, 0.66, c1.r).mul(T).mul(W.overcast.oneMinus()).toVar();
+        If(field.greaterThan(0.01), () => {
+          const warp = noise3c(pc.mul(0.05).add(0.4)), bent = pc.add(warp.xyz.sub(0.5).mul(0.7)).toVar(), str = bent.sub(AX.mul(dot(bent, AX).mul(0.7))).toVar();
+          const c2 = noise3c(str.mul(0.3).add(c1.xyz.mul(0.12))), c3 = noise3c(str.mul(1.15).add(c2.xyz.mul(0.2))), c4 = noise3c(str.mul(4.1).add(c3.xyz.mul(0.16)));
+          const ci = field.mul(smoothstep(0.42, 0.86, c2.r.mul(0.5).add(c3.r.mul(0.34)).add(c4.r.mul(0.2)))).mul(0.42).mul(U.night.mul(-0.6).add(1)).toVar();
+          L.addAssign(sunC.mul(phase.mul(0.9).add(0.05)).add(amb.mul(0.55)).mul(ci)); T.mulAssign(ci.oneMinus());
+        });
         tMean.assign(tsum.div(wsum));
         // aerial perspective toward the horizon
         const haze = exp(tMean.sub(0.9).max(0).mul(-0.62)).mul(smoothstep(-0.01, 0.1, mu)), sky = skyRadiance(dReal, up, U.camDip);
         // a closed deck is grey, with darker bellies drifting through it
-        const belly = noise3(mid.mul(0.19).add(drift().mul(2.2))), lumL = dot(L, vec3(0.2126, 0.7152, 0.0722));
+        const belly = noise3c(mid.mul(0.19).add(drift().mul(2.2))), lumL = dot(L, vec3(0.2126, 0.7152, 0.0722));
         L.assign(mix(L, vec3(lumL).mul(vec3(0.94, 1, 1.07)), W.overcast.mul(0.72)).mul(mix(1, smoothstep(0.3, 0.68, belly.r.mul(0.7).add(belly.a.mul(0.3))).mul(1.15).add(0.42), W.overcast.mul(0.35).add(W.storm.mul(0.5)))));
         const cover = T.oneMinus(); L.assign(mix(sky.mul(cover), L, haze)); T.assign(T);
         out.assign(vec4(L, T));
       });
       // reproject through the mean cloud point
-      const P = o.add(d.mul(tMean)), pu = normalize(this.prevPos), dPrev = remap(normalize(P.sub(pu.mul(RV))), pu, zero, this.prevDip), c = this.prevRotVP.mul(vec4(dPrev, 1)).toVar();
-      const puv = vec2(c.x.div(c.w).mul(0.5).add(0.5), c.y.div(c.w).mul(-0.5).add(0.5)), ok = c.w.greaterThan(0).and(puv.greaterThan(0).all()).and(puv.lessThan(1).all()).and(this.reset.lessThan(0.5));
-      const h = this.hist.sample(puv).level(0);
-      return select(ok, mix(h, out, 0.09), out);
+      const r = select(march, back(tMean), rest).toVar(), h = this.hist.sample(r.xy).level(0);
+      return select(march, select(r.z.greaterThan(0.5), mix(h, out, 0.16), out), h);
     })();
   }
 

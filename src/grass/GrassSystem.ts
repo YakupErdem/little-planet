@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { terrainHeight } from '../core/baked.ts';
-import { hash31, noise3, pondDepth, surfaceA, surfaceB, windAt } from '../core/shaderLib.ts';
+import { hash31, noise3c, pondDepth, surfaceA, surfaceB, windAt } from '../core/shaderLib.ts';
 import { U, W } from '../core/uniforms.ts';
 import { worldVelocityMRT } from '../core/velocity.ts';
 import { FoliageMaterial } from '../materials/FoliageMaterial.ts';
@@ -20,12 +20,16 @@ import type { Quality } from '../core/quality.ts';
 const { Fn, If, attribute, vec2, vec3, vec4, float, floor, fract, tan, normalize, cross, dot, mix, smoothstep, clamp, max, min, sin, cos, select, abs, varyingProperty, cameraViewMatrix, sqrt, positionWorld, length, step } = TSL;
 
 const FACE_N = 32;
-/** Ring outer distance (m), blade segments, and share of full density still needed at the ring's inner edge. */
+/** Many narrow rings: a blade faded out by distance still costs its vertices, so each ring holds hardly more than its inner edge shows.
+ * Ring outer distance (m), blade segments, and share of full density still needed at the ring's inner edge. */
 const RINGS = [
   { far: 3.2, segs: 6, share: 1 },
-  { far: 6.5, segs: 4, share: 0.6 },
-  { far: 13, segs: 3, share: 0.26 },
-  { far: 46, segs: 2, share: 0.1 },
+  { far: 4.7, segs: 5, share: 0.62 },
+  { far: 6.5, segs: 4, share: 0.455 },
+  { far: 9, segs: 3, share: 0.32 },
+  { far: 13, segs: 3, share: 0.21 },
+  { far: 19, segs: 2, share: 0.124 },
+  { far: 46, segs: 2, share: 0.068 },
 ] as const;
 /** Fraction of blades alive at distance d (range-normalised). Mirrored in the shader. */
 const keep = (d: number) => Math.min(1, 1 / (1 + (d / 4.2) ** 1.75));
@@ -55,7 +59,7 @@ export class GrassSystem {
     this.totalBlades = Math.round(q.grassDensity * area) * this.patches.length;
     const material = this.material(cut, q);
     for (const [k, ring] of RINGS.entries()) {
-      const blades = Math.round(q.grassDensity * area * ring.share), cap = [160, 320, 900, 2600][k]!;
+      const blades = Math.round(q.grassDensity * area * ring.share), cap = [160, 200, 260, 420, 700, 1200, 2600][k]!;
       const geo = bladeGeometry(blades, ring.segs, ring.share, k + 1);
       const mk = (n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
       const iN = mk(3), iT = mk(3), iA = mk(4);
@@ -112,6 +116,10 @@ export class GrassSystem {
       // ---- density by rank: ecology first, then distance
       const alive = min(1, float(1).div(dn.div(4.2).pow(1.75).add(1))).toVar(), pd = pondDepth(up).toVar(), dens = clamp(A.z, 0, 1).mul(smoothstep(0.012, 0.045, pd).mul(-0.72).add(1));
       const fade = smoothstep(alive, alive.mul(0.8), blade.z).mul(step(rnd2.x, dens)).toVar();
+      // Blades that are faded out, or rooted beyond the picture's edge, stop here: everything below is the expensive part.
+      const P = TSL.cameraProjectionMatrix, clip = P.mul(cameraViewMatrix.mul(vec4(root, 1))).toVar(), lim = clip.w.add(vec2(P.element(0).x, P.element(1).y).abs().add(1).mul(0.45));
+      const pos = root.toVar(), seen = fade.greaterThan(0.002).and(abs(clip.x).lessThan(lim.x)).and(abs(clip.y).lessThan(lim.y));
+      If(seen, () => {
       const widen = float(1).div(sqrt(alive)).clamp(1, 3.4);
       // ---- species
       const dryK = B.y.add(ch.x.sub(0.5).mul(0.35)), isDry = step(rnd.x, dryK.mul(dryK).mul(0.62).add(0.03)).toVar();
@@ -164,11 +172,11 @@ export class GrassSystem {
       const taper = mix(float(1).sub(t.pow(mix(2.1, 3.2, wide))), float(1).sub(t.mul(0.28)), isCut).mul(mix(0.72, 1, smoothstep(0, 0.22, t)));
       const fuller = Math.min(1.6, Math.sqrt(6500 / q.grassDensity)); // fewer blades on small presets: each one covers more
       const width = mix(mix(mix(0.0021, 0.0015, young), 0.0034, wide), 0.0013, isDry).mul(rnd.y.mul(0.5).add(0.75)).mul(widen).mul(fuller).mul(taper);
-      const pos = root.add(bd.mul(sx)).add(up.mul(sy.sub(0.006))).add(side.mul(vt.x.mul(width))).toVar();
+      pos.assign(root.add(bd.mul(sx)).add(up.mul(sy.sub(0.006))).add(side.mul(vt.x.mul(width))));
       // ---- shading inputs
       const nrm = normalize(cross(side, tan3).add(side.mul(vt.x.mul(0.55)))).toVar();
       vN.assign(nrm); vUp.assign(up); vP.assign(pos);
-      const patchN = noise3(root.mul(0.13)), hue = patchN.r.sub(0.5).mul(1.1).add(ch.z.sub(0.5).mul(0.5)).add(rnd.z.sub(0.5).mul(0.6)).toVar();
+      const patchN = noise3c(root.mul(0.13)), hue = patchN.r.sub(0.5).mul(1.1).add(ch.z.sub(0.5).mul(0.5)).add(rnd.z.sub(0.5).mul(0.6)).toVar();
       const lush = mix(vec3(0.098, 0.145, 0.038), vec3(0.058, 0.106, 0.03), clamp(A.w.add(hue.mul(0.5)), 0, 1));
       const base = mix(mix(lush, vec3(0.13, 0.178, 0.042), young.mul(0.7).add(max(hue, 0).mul(0.35)).clamp(0, 1)), vec3(0.07, 0.115, 0.05), wide.mul(0.6)).toVar();
       const straw = mix(vec3(0.31, 0.245, 0.125), vec3(0.2, 0.135, 0.065), rnd2.z);
@@ -183,6 +191,7 @@ export class GrassSystem {
       vS.assign(vec4(vt.x, clamp(sy.div(max(canopy, 0.02)), 0, 1), canopy.mul(dens), mix(0.4, 0.72, max(isDry, isCut.mul(0.6))).mul(load.mul(-0.5).add(1))));
       // some tips carry a drop
       vW.assign(load.add(step(rnd2.x.mul(1.3), load.mul(0.3)).mul(smoothstep(0.86, 0.94, t)).mul(4)));
+      });
       return pos;
     })();
 

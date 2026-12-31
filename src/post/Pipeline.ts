@@ -12,7 +12,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
 import { PLANET_RADIUS } from '../core/constants.ts';
-import { ambientAt, noise3, sunColorAt } from '../core/shaderLib.ts';
+import { ambientAt, noise3c, sunColorAt } from '../core/shaderLib.ts';
 import { rainbow, shadePuddles } from '../weather/puddles.ts';
 import type { Fx } from '../weather/Fx.ts';
 import type { KeyLight } from '../sky/KeyLight.ts';
@@ -89,7 +89,7 @@ export class Pipeline {
         Loop(n, ({ i }: N) => {
           const t1 = L.mul(float(i).add(1).div(n).pow(1.6)), dt = t1.sub(prev), p = U.camPos.add(rd.mul(prev.add(dt.mul(jit)))).toVar(); prev.assign(t1);
           const alt = p.length().sub(PLANET_RADIUS), den = exp(alt.max(0).mul(-0.24)).mul(0.0031).mul(W.haze).toVar();
-          If(W.mist.greaterThan(0.002), () => { const m = noise3(p.mul(0.16).add(W.windDrift.mul(0.012))), m2 = noise3(p.mul(0.47).sub(W.windDrift.mul(0.02))); den.addAssign(exp(alt.max(0).mul(-1.5)).mul(smoothstep(0.28, 0.75, m.r.mul(0.65).add(m2.r.mul(0.35)))).mul(W.mist).mul(0.2)); });
+          If(W.mist.greaterThan(0.002), () => { const m = noise3c(p.mul(0.16).add(W.windDrift.mul(0.012))), m2 = noise3c(p.mul(0.47).sub(W.windDrift.mul(0.02))); den.addAssign(exp(alt.max(0).mul(-1.5)).mul(smoothstep(0.28, 0.75, m.r.mul(0.65).add(m2.r.mul(0.35)))).mul(W.mist).mul(0.2)); });
           const a = den.mul(step2(alt)).mul(dt);
           const sh = key.sampleFar(p);
           S.addAssign(T.mul(a).mul(sunColorAt(p).mul(U.keyIsMoon.oneMinus()).mul(W.sunAtt).mul(sh.mul(ph)).add(ambientAt(p, normalize(p)).mul(W.airlight.mul(1 / (4 * Math.PI)))))); T.mulAssign(exp(a.negate()));
@@ -195,7 +195,7 @@ export class Pipeline {
   setScale(s: number) {
     if (Math.abs(s - this.scale) < 1e-3) return;
     this.scale = s; this.scenePass.setResolutionScale(s); this.composite.setResolutionScale(s);
-    if (this.aoPass) this.aoPass.resolutionScale = s * 0.5; if (this.sssPass) this.sssPass.resolutionScale = s;
+    if (this.aoPass) this.aoPass.resolutionScale = s * 0.5; if (this.sssPass) this.sssPass.resolutionScale = s * 0.75;
     if (this.haze) this.haze.setResolutionScale(s * 0.45);
   }
   getScale() { return this.scale; }

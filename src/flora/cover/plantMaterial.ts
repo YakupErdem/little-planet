@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../../core/tsl.ts';
 import { U } from '../../core/uniforms.ts';
-import { bumpNormal, noise3, rotateAround, windAt } from '../../core/shaderLib.ts';
+import { bumpNormal, noise3c, rotateAround, windAt } from '../../core/shaderLib.ts';
 import { FoliageMaterial } from '../../materials/FoliageMaterial.ts';
 const { Fn, attribute, textureLoad, ivec2, int, vec3, vec4, float, uniform, normalLocal, positionGeometry, normalGeometry, positionPrevious, modelWorldMatrix, normalize, cross, dot, length, max, min, mix, smoothstep, clamp, select, sin, cos, abs, fract, step, varying, varyingProperty } = TSL;
 
@@ -71,7 +71,7 @@ export function plantMaterial(place: CoverPlacement): FoliageMaterial {
   m.positionNode = place.position; m.castShadowPositionNode = place.shadow;
   const pc = varying(attribute('pcol', 'vec4')), aux = varying(attribute('paux', 'vec4')), puv = varying(attribute('puv', 'vec4')), mat = varying(attribute('pmat', 'vec4')), rnd = place.rand;
   const u = puv.x, v = puv.y, au = abs(u), surf = float(1).sub(step(0.75, pc.w));
-  const base = pc.rgb.mul(pc.rgb), nz = noise3(positionGeometry.mul(6.3).add(rnd.x.mul(7)).add(aux.z.mul(3)));
+  const base = pc.rgb.mul(pc.rgb), nz = noise3c(positionGeometry.mul(6.3).add(rnd.x.mul(7)).add(aux.z.mul(3)));
   // venation, faded out once finer than a pixel
   const lod = (x: N): N => clamp(float(1.25).sub(x.fwidth().mul(2.4)), 0, 1);
   const pn = mat.z.mul(32), pq = v.mul(pn).sub(au.mul(pn).mul(0.16)), hasPin = smoothstep(0.5, 1.5, pn);

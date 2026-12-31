@@ -9,6 +9,8 @@ const { Fn, vec2, vec3, vec4, float, texture, texture3D, normalize, dot, cross, 
 // ---- noise ---------------------------------------------------------------------------------
 /** Tileable baked noise, period 1. R fbm(4 oct, freq 4), G worley F1 (freq 7), B fine perlin (16), A perlin (8). All ~0..1, mean .5 */
 export const noise3 = (p: N): N => texture3D(baked.noise3, p, float(0));
+/** The same field from a table an eighth the size: for wind, clouds, haze, vertex work and anything without relief. */
+export const noise3c = (p: N): N => texture3D(baked.noise3c, p, float(0));
 export const hash11 = /*@__PURE__*/ Fn(([p]: N) => { const a = fract(p.mul(0.1031)).toVar(); a.mulAssign(a.add(33.33)); a.mulAssign(a.add(a)); return fract(a); });
 export const hash31 = /*@__PURE__*/ Fn(([p]: N) => { const a = fract(vec3(p).mul(vec3(0.1031, 0.103, 0.0973))).toVar(); a.addAssign(dot(a, a.yzx.add(33.33))); return fract(a.xxy.add(a.yzz).mul(a.zyx)); });
 export const hash12 = /*@__PURE__*/ Fn(([p]: N) => { const a = fract(vec3(p.xyx).mul(0.1031)).toVar(); a.addAssign(dot(a, a.yzx.add(33.33))); return fract(a.x.add(a.y).mul(a.z)); });
@@ -107,8 +109,8 @@ export const skyRadiance = /*@__PURE__*/ Fn(([d, up, dip]: N) => {
 export const windAt = /*@__PURE__*/ Fn(([pos]: N) => {
   const up = normalize(pos);
   const base = cross(W.windAxis, up).toVar(), run = cross(W.windDrift, up).toVar();
-  const n1 = noise3(pos.mul(0.021).sub(run.mul(0.034)).add(vec3(0, U.time.mul(0.004), 0)));
-  const n2 = noise3(pos.mul(0.083).sub(run.mul(0.11)));
+  const n1 = noise3c(pos.mul(0.021).sub(run.mul(0.034)).add(vec3(0, U.time.mul(0.004), 0)));
+  const n2 = noise3c(pos.mul(0.083).sub(run.mul(0.11)));
   const gust = smoothstep(0.42, 0.72, n1.r).mul(0.75).add(n2.r.sub(0.5).mul(0.7)).add(0.22).clamp(0, 1.3);
   const side = cross(up, base).mul(n2.a.sub(0.5).mul(1.1));
   return vec4(base.add(side).mul(gust).mul(U.wind), gust);

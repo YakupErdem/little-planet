@@ -17,7 +17,7 @@ const time = (n: string, f: () => void) => { if (only && only !== n) return; con
 time('atmosphere', () => { const a = bakeAtmosphere(); save('skyRay', a.skyRay); save('skyMie', a.skyMie); save('trans', a.trans); save('irr', a.irr); });
 
 time('noise', () => {
-  const S = 128, d = new Float16Array(S * S * S * 4); // half floats: reliefs are differentiated, and 8 bits show as terraces
+  for (const [name, S] of [['noise3', 96], ['noise3c', 64]] as const) { const d = new Float16Array(S * S * S * 4); // half floats: reliefs are differentiated, and 8 bits show as terraces
   for (let z = 0; z < S; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const u = x / S, v = y / S, w = z / S, o = ((z * S + y) * S + x) * 4;
     d[o] = clamp(0.5 + 0.85 * fbm(u * 4, v * 4, w * 4, 4, 4)); // R: fbm
@@ -25,7 +25,7 @@ time('noise', () => {
     d[o + 2] = clamp(0.5 + 0.85 * perlin(u * 16 + 0.37, v * 16 + 0.11, w * 16 + 0.71, 16)); // B: fine
     d[o + 3] = clamp(0.5 + 0.8 * perlin(u * 8, v * 8 + 0.5, w * 8, 8)); // A: medium, decorrelated
   }
-  save('noise3', d);
+  save(name, d); }
 });
 
 time('surface', () => {

@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
-import { hash31, noise3 } from '../core/shaderLib.ts';
+import { hash31, noise3c } from '../core/shaderLib.ts';
 const { Fn, If, vec2, vec3, vec4, float, floor, fract, mix, smoothstep, clamp, max, abs, dot, normalize, length, select, step, positionWorld, positionView, positionGeometry, normalGeometry, normalWorldGeometry, normalView, materialColor, materialRoughness, transformNormalToView, sin } = TSL;
 export type WetKind = 'porous' | 'cloth' | 'sealed' | 'skin' | 'leaf';
 
@@ -39,7 +39,7 @@ function water(kind: WetKind, amount: N): N {
   return Fn(() => {
     const out = vec4(0).toVar(), px = max(length(positionView.dFdx()), length(positionView.dFdy())).toVar(), P = positionGeometry, ng = normalGeometry;
     If(amount.greaterThan(0.004), () => {
-      const up = normalize(positionWorld), face = dot(normalWorldGeometry, up), n = noise3(P.mul(1.9)).toVar(), m = noise3(P.mul(7.3));
+      const up = normalize(positionWorld), face = dot(normalWorldGeometry, up), n = noise3c(P.mul(1.9)).toVar(), m = noise3c(P.mul(7.3));
       const reach = kind === 'porous' ? smoothstep(-0.75, 0.55, face.add(n.r.sub(0.5).mul(1.3))) : kind === 'cloth' ? smoothstep(-0.9, 0.45, face.add(n.r.sub(0.5))) : smoothstep(-0.8, 0.1, face.add(m.r.sub(0.5).mul(0.5)));
       const k = amount.mul(reach).mul(openSky(positionWorld)).toVar(), edge = n.r.mul(0.5).add(m.r.mul(0.5)).toVar();
       // patches join up as more water arrives

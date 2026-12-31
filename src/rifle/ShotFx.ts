@@ -8,7 +8,7 @@ import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { terrainHeight } from '../core/baked.ts';
 import { U, W } from '../core/uniforms.ts';
 import { gustAt } from '../core/wind.ts';
-import { ambientAt, hash31, noise3, sunColorAt, surfaceA } from '../core/shaderLib.ts';
+import { ambientAt, hash31, noise3c, sunColorAt, surfaceA } from '../core/shaderLib.ts';
 import { lathe, setAux } from '../geo/builders.ts';
 import type { Stuff } from '../range/build.ts';
 const { Fn, attribute, vec2, vec3, vec4, float, floor, mix, smoothstep, clamp, max, min, abs, dot, cross, normalize, length, exp, sin, cos, select, step, varyingProperty, uniform, positionGeometry, screenUV, atan } = TSL;
@@ -46,9 +46,9 @@ export class ShotFx {
       const lit = sunColorAt(p).mul(W.sunAtt).mul(select(smoke.greaterThan(0.5), smoothstep(0.2, 1, dot(look, U.sunDir)).mul(0.28).add(0.1), abs(dot(normalize(cross(t1, t2)), U.sunDir)).mul(0.26).add(0.04))).add(ambientAt(p, up).div(Math.PI).mul(0.9));
       vQ.assign(vec4(q, kind, u)); vP.assign(vec4(w, r.x)); vC.assign(vec4(select(kind.greaterThan(1.5), c.xyz.mul(this.glow), c.xyz.mul(lit)), smoothstep(0.12, 0.45, d))); return select(on.lessThan(0.5), vec4(0, 0, -2, 1), TSL.cameraProjectionMatrix.mul(TSL.cameraViewMatrix).mul(vec4(w, 1)));
     })();
-    const kind = vQ.z, u = vQ.w, q = vQ.xy, r = length(q), sm = step(kind, 0.5), solid = step(0.5, kind).mul(step(kind, 1.5)), spark = step(1.5, kind).mul(step(kind, 2.5)), fl = step(2.5, kind).mul(step(kind, 3.5)), star = step(3.5, kind), n: N = noise3(vec3(q.mul(0.24).add(vP.w.mul(7)), u.mul(0.22).add(vP.w))).toVar(), n2: N = noise3(vec3(q.mul(0.62).add(vP.w.mul(3)), u.mul(0.5))).toVar();
+    const kind = vQ.z, u = vQ.w, q = vQ.xy, r = length(q), sm = step(kind, 0.5), solid = step(0.5, kind).mul(step(kind, 1.5)), spark = step(1.5, kind).mul(step(kind, 2.5)), fl = step(2.5, kind).mul(step(kind, 3.5)), star = step(3.5, kind), n: N = noise3c(vec3(q.mul(0.24).add(vP.w.mul(7)), u.mul(0.22).add(vP.w))).toVar(), n2: N = noise3c(vec3(q.mul(0.62).add(vP.w.mul(3)), u.mul(0.5))).toVar();
     const soft = smoothstep(float(0.05).negate().sub(sm.mul(0.12)), 0, dist(screenUV).sub(length(vP.xyz.sub(U.camPos)))), body = smoothstep(0, 0.42, r.oneMinus().add(n.r.sub(0.5).mul(1.15)).add(n2.r.sub(0.5).mul(0.55)).sub(u.mul(0.42)).sub(0.05)), aSmoke = body.mul(smoothstep(0, 0.05, u)).mul(u.oneMinus().pow(1.4)).mul(smoothstep(1, 0.72, r)).mul(vC.w).mul(0.42);
-    const an = atan(q.y, q.x), arms = noise3(vec3(cos(an).mul(0.8), sin(an).mul(0.8), vP.w.mul(9))).r, flame = smoothstep(arms.mul(0.8).add(0.34), 0.0, r).pow(2).mul(1.5).add(smoothstep(0.34, 0, r).pow(2).mul(3)).mul(u.oneMinus()), glint = smoothstep(0.05, 0, abs(q.x)).mul(smoothstep(1, 0, abs(q.y))).add(smoothstep(0.05, 0, abs(q.y)).mul(smoothstep(1, 0, abs(q.x)))).add(smoothstep(0.35, 0, r).pow(2)).mul(u.oneMinus());
+    const an = atan(q.y, q.x), arms = noise3c(vec3(cos(an).mul(0.8), sin(an).mul(0.8), vP.w.mul(9))).r, flame = smoothstep(arms.mul(0.8).add(0.34), 0.0, r).pow(2).mul(1.5).add(smoothstep(0.34, 0, r).pow(2).mul(3)).mul(u.oneMinus()), glint = smoothstep(0.05, 0, abs(q.x)).mul(smoothstep(1, 0, abs(q.y))).add(smoothstep(0.05, 0, abs(q.y)).mul(smoothstep(1, 0, abs(q.x)))).add(smoothstep(0.35, 0, r).pow(2)).mul(u.oneMinus());
     const streak = smoothstep(1, 0.1, abs(q.x)).mul(smoothstep(1, 0.2, abs(q.y))).mul(u.oneMinus()), add = spark.mul(streak).add(fl.mul(flame)).add(star.mul(glint)), alpha = sm.mul(aSmoke).add(solid.mul(smoothstep(1, 0.88, max(abs(q.x), abs(q.y)))).mul(smoothstep(1, 0.86, u))).mul(soft).toVar(), glow = add.mul(soft);
     // light is added, matter covers: colour is stored multiplied, so added light simply has no cover of its own
     const EPS = 0.004, al = max(alpha, step(0.0005, glow).mul(EPS)); m.colorNode = vC.xyz.mul(alpha.add(glow)).div(max(al, 1e-4)); m.opacityNode = al; void min;

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import type { Asset } from '../core/asset.ts';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
-import { noise3 } from '../core/shaderLib.ts';
+import { noise3c } from '../core/shaderLib.ts';
 import { Rng } from '../core/rng.ts';
 import { norm, type V3 } from '../core/sphere.ts';
 import { at, merge, spline, sweep, type Geo } from '../geo/builders.ts';
@@ -60,7 +60,7 @@ export function createBees(centres: V3[], opts: BeeOptions = {}): Asset {
   })());
   const kind = varying(part.x), al = varying(part.y), wuv = varying(attribute('uv', 'vec2')), obj = varying(positionGeometry), isWing = smoothstep(0.4, 0.6, kind).mul(smoothstep(1.6, 1.4, kind));
   m.normalNode = normalize(vN);
-  const fuzz = noise3(obj.mul(260)).b, bands = smoothstep(0.35, 0.65, sin(al.mul(56).add(fuzz.mul(0.8))).mul(0.5).add(0.5)).mul(smoothstep(0.42, 0.47, al)).mul(smoothstep(0.98, 0.84, al));
+  const fuzz = noise3c(obj.mul(260)).b, bands = smoothstep(0.35, 0.65, sin(al.mul(56).add(fuzz.mul(0.8))).mul(0.5).add(0.5)).mul(smoothstep(0.42, 0.47, al)).mul(smoothstep(0.98, 0.84, al));
   const thorax = smoothstep(0.16, 0.22, al).mul(smoothstep(0.46, 0.40, al));
   const c = mix(mix(vec3(0.018, 0.012, 0.008), vec3(0.34, 0.165, 0.040), bands), mix(vec3(0.11, 0.070, 0.030), vec3(0.30, 0.205, 0.095), fuzz), thorax);
   m.colorNode = mix(mix(c, vec3(0.015, 0.011, 0.009), smoothstep(1.4, 1.6, kind)), vec3(0.55, 0.53, 0.48), isWing);
