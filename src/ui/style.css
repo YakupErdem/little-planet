@@ -59,3 +59,19 @@ canvas { display: block; outline: none; }
 .weather input::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--ink); }
 .weather input:focus-visible::-webkit-slider-thumb { outline: 1px solid var(--ink); outline-offset: 3px; }
 @media (max-height: 700px) { .weather { justify-content: flex-start; padding-top: 16px; padding-bottom: 12px; font-size: 13px; line-height: 1.25; } .weather h2 { margin: 9px 0 2px; font-size: 16.5px; } .weather .pick { margin-bottom: 4px; gap: 0 14px; } .weather .pick button { font-size: 13px; padding: 0; } .weather label, .weather input { height: 18px; } }
+
+.shot { position: absolute; inset: 0; text-shadow: 0 0 14px rgba(0, 0, 0, .7), 0 1px 3px rgba(0, 0, 0, .55); }
+.shot .rounds { position: absolute; right: clamp(24px, 4vw, 60px); bottom: clamp(24px, 6vh, 58px); display: flex; gap: 6px; opacity: 0; transition: opacity .6s ease; }
+.shot.on .rounds { opacity: .9; }
+.shot .pip { width: 4px; height: 19px; border-radius: 2px 2px 0 0; background: var(--ink); box-shadow: 0 0 6px rgba(0, 0, 0, .55); transition: opacity .25s ease, transform .25s ease; }
+.shot .pip.out { opacity: .26; transform: translateY(3px) scaleY(.72); transform-origin: 50% 100%; }
+.shot .game { position: absolute; top: clamp(20px, 5vh, 48px); left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 22px; opacity: 0; transition: opacity .6s ease; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.shot .game.on { opacity: 1; }
+.shot .l { font-style: italic; font-size: 18px; color: rgba(243, 238, 226, .82); }
+.shot .r { font-size: 30px; line-height: 1; }
+.shot .dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--ink); opacity: 0; box-shadow: 0 0 5px rgba(0, 0, 0, .6); transition: opacity .3s ease, transform .16s ease; }
+.shot.aim .dot { opacity: .6; }
+.shot.hit .dot { opacity: 1; transform: scale(2.1); transition: none; }
+.shot .pts { position: absolute; left: 0; top: 0; opacity: 0; font-size: 21px; font-variant-numeric: lining-nums; will-change: transform, opacity; }
+.shot .pts.fine { font-size: 27px; font-style: italic; color: #f4d48c; }
+.hidden .shot { display: none; }

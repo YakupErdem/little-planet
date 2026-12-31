@@ -70,7 +70,7 @@ export class Range {
       if (s.k === 'box' && l.def.kind !== 'paper') { const t = slab(o, r, this.a.set(-s.x, 0, -s.z), this.b.set(s.x, s.y, s.z), this.c); if (t > 0 && t < H.t) take(t, l.def.stuff, i, this.c.x, this.c.y, this.c.z); return; }
       const t = -o.z / r.z; if (!(t > 0) || t >= H.t) return; const x = o.x + r.x * t, y = o.y + r.y * t; if (s.k === 'disc' ? Math.hypot(x, y - s.y) > s.r : s.k === 'box' ? Math.abs(x) > s.x || Math.abs(y) > s.y : !inside(s.p, x, y)) return; take(t, l.def.stuff, i, 0, 0, -Math.sign(r.z));
     });
-    for (const s of this.parts.solids) { o.copy(from).applyMatrix4(s.inv); r.copy(dir).transformDirection(s.inv); const t = slab(o, r, s.lo, s.hi, this.c); if (t > 0.05 && t < H.t) { take(t, s.stuff, -1, 0, 0, 0); H.lp.copy(from).addScaledVector(dir, t); H.ln.copy(this.c).transformDirection(s.m); } }
+    for (const s of this.parts.solids) { o.copy(from).applyMatrix4(s.inv); r.copy(dir).transformDirection(s.inv); const t = slab(o, r, s.lo, s.hi, this.c); if (t > 0.05 && t < H.t - (H.target >= 0 && this.live[H.target]!.def.kind === 'paper' ? 0.035 : 0)) { take(t, s.stuff, -1, 0, 0, 0); H.lp.copy(from).addScaledVector(dir, t); H.ln.copy(this.c).transformDirection(s.m); } }
     if (!any) return null; H.p.copy(from).addScaledVector(dir, H.t); if (H.target >= 0) H.n.copy(H.ln).transformDirection(this.live[H.target]!.cur); else H.n.copy(H.ln); return H;
   }
 
@@ -142,7 +142,7 @@ export class Range {
   // ==================================== the games ====================================
   next() { const i = ORDER.indexOf(this.mode); this.choose(ORDER[(i + 1) % ORDER.length]!); }
   choose(m: Mode) { this.mode = m; this.score = this.shots = this.hits = this.combo = this.misses = this.time = 0; this.best = this.bests[m] ?? 0; this.phase = m === 'free' ? 'idle' : 'count'; this.count = 4.2; this.last = 9; this.onSay(`${MODES[m].name}. ${MODES[m].note}`); this.board(); this.onState(); }
-  get blocked() { return this.phase === 'count' && this.count < 3; }
+  get blocked() { return this.phase === 'count'; }
   /** What stands next to the count of cartridges. */
   get status(): { left: string; right: string } | null {
     if (this.phase === 'count') return { left: MODES[this.mode].name, right: this.count > 3 ? '' : String(Math.ceil(this.count)) }; if (this.phase === 'done') return { left: this.record ? 'A new best' : MODES[this.mode].name, right: String(this.score) }; if (this.phase !== 'run') return null;
@@ -164,7 +164,7 @@ export class Range {
   }
   board() { this.print.draw({ mode: MODES[this.mode].name, line: this.phase === 'done' ? `${this.score} points` : '', rows: (['time', 'precision', 'reaction', 'combo'] as const).map((m) => [MODES[m].name, String(this.bests[m] ?? '—'), m === this.mode]) }); }
   /** For photographs and tests. */
-  readonly debug = { targets: () => this.live.map((l, i) => { const p = V().setFromMatrixPosition(l.cur), s = l.def.shape; if (s.k === 'disc') p.copy(V().set(0, s.y, 0).applyMatrix4(l.cur)); else if (s.k === 'poly') p.copy(V().set(0, s.p.reduce((a, q) => a + q[1], 0) / s.p.length, 0).applyMatrix4(l.cur)); else if (s.k === 'cyl') p.copy(V().set(0, s.h * 0.45, 0).applyMatrix4(l.cur)); else if (l.def.kind === 'breakable') p.copy(V().set(0, 0.08, 0).applyMatrix4(l.cur)); return { i, kind: l.def.kind, stuff: l.def.stuff, points: l.def.points, up: l.up && l.a < 0.3, whole: l.whole, at: p }; }), raise: () => { for (const l of this.live) if (l.def.kind === 'popup') this.rise(l, 1e6); }, dir: (x: number, s: number): V3 => rangeDir(x, s) };
+  readonly debug = { targets: () => this.live.map((l, i) => { const p = V().setFromMatrixPosition(l.cur), s = l.def.shape; if (s.k === 'disc') p.copy(V().set(0, s.y, 0).applyMatrix4(l.cur)); else if (s.k === 'poly') { const y = s.p.reduce((a, q) => a + q[1], 0) / s.p.length; p.copy(V().set(inside(s.p, 0, y) ? 0 : -0.1, y, 0).applyMatrix4(l.cur)); } else if (s.k === 'cyl') p.copy(V().set(0, s.h * 0.45, 0).applyMatrix4(l.cur)); else if (l.def.kind === 'breakable') p.copy(V().set(0, 0.08, 0).applyMatrix4(l.cur)); return { i, kind: l.def.kind, stuff: l.def.stuff, points: l.def.points, up: l.up && l.a < 0.3, whole: l.whole, at: p }; }), raise: () => { for (const l of this.live) if (l.def.kind === 'popup') this.rise(l, 1e6); }, dir: (x: number, s: number): V3 => rangeDir(x, s) };
 }
 void V;
 

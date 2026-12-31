@@ -89,20 +89,20 @@ export class World {
     const at = (e: number, az: number, h = 0): V3 => { const d = siteDir(e, az), r = R + terrainHeight(...d) + h; return [d[0] * r, d[1] * r, d[2] * r]; };
     if (house?.anchors?.chimneyTop) perches.push(house.anchors.chimneyTop.getWorldPosition(this.v).toArray() as V3);
     for (const [name, args] of [['createButterflies', [14, [at(41, 11), at(36, -28), at(55, 30), at(24, 40), at(18, -55)]]], ['createBees', [[at(41, 13), at(47, 62), at(32, -34)]]], ['createBirds', [perches]], ['createPollen', []], ['createFireflies', []]] as const) {
-      const a = await make<Asset>('Waking the bees', life, name, ...args); if (a) { this.scene.add(a.object); this.free.push(a); }
+      const a = await make<Asset>('Waking the bees', life, name, ...args); if (a) { this.scene.add(a.object); this.free.push(a); if ('startle' in a) this.birds = a as unknown as { startle(at: THREE.Vector3): void }; }
     }
     try { progress('Oiling the rifle', 1); await breathe(); const { createRifle } = await import('../rifle/index.ts'), { Weapon } = await import('../rifle/Weapon.ts'); this.weapon = new Weapon(await createRifle(), this.walker); this.weapon.colliders = this.colliders; this.weapon.rifle.object.visible = false; this.figure.add(this.weapon.rifle.object); const s = this.shots = new ShotFx(this.weapon.rifle.hard); for (const c of s.cases) this.scene.add(c); this.weapon.onShot = (x) => this.shoot(x); this.weapon.onEject = (p, v, q) => s.eject(p, v, q); this.weapon.guard = (p, d) => this.creatureAhead(p, d); this.cat = cat?.object.getWorldPosition(new THREE.Vector3()) ?? null; } catch (e) { console.error('world: rifle', e); }
     if (missing.length) console.info('world: not available yet:', [...new Set(missing)].join(', ')); progress('', 1);
   }
 
-  weapon: Weapon | null = null; range: Range | null = null; shots: ShotFx | null = null; private cat: THREE.Vector3 | null = null; private ray = new THREE.Raycaster(); private gp = new THREE.Vector3(); private gn = new THREE.Vector3();
+  weapon: Weapon | null = null; range: Range | null = null; shots: ShotFx | null = null; private cat: THREE.Vector3 | null = null; private birds: { startle(at: THREE.Vector3): void } | null = null; private ray = new THREE.Raycaster(); private gp = new THREE.Vector3(); private gn = new THREE.Vector3();
   /** A shot went off; what it met, how far away, and which thing it was. */
   onShot: (s: Shot) => void = () => {}; onImpact: (at: THREE.Vector3, what: Stuff, target: boolean) => void = () => {};
   /** Nobody shoots toward the cat. */
   private creatureAhead(p: THREE.Vector3, d: THREE.Vector3) { const c = this.cat; if (!c) return false; const v = this.gp.copy(c).sub(p), t = v.dot(d); return t > 0 && t < 40 && v.addScaledVector(d, -t).length() < 0.55 + t * 0.03; }
   /** Finds what stands in the way: a target, the ground, or anything that was built or has grown here. Leaves and living things are not asked. */
   private shoot(s: Shot) {
-    const range = this.range, o = s.from, d = s.dir; this.shots?.muzzle(s.muzzle, d, this.walker.vel); this.onShot(s); const h = range?.cast(o, d) ?? null; let t = h?.t ?? 60, what: Stuff | null = h?.stuff ?? null, ours = !!h, fixed = true; const p = this.gp, n = this.gn;
+    const range = this.range, o = s.from, d = s.dir; this.shots?.muzzle(s.muzzle, d, this.walker.vel); this.birds?.startle(s.from); this.onShot(s); const h = range?.cast(o, d) ?? null; let t = h?.t ?? 60, what: Stuff | null = h?.stuff ?? null, ours = !!h, fixed = true; const p = this.gp, n = this.gn;
     const deep = (k: number) => { p.copy(o).addScaledVector(d, k); const l = p.length(), g = R + terrainHeight(p.x / l, p.y / l, p.z / l), w = pondDepthAt(p.x / l, p.y / l, p.z / l, W.puddle.value as number); return g + Math.max(0, w) - l; };
     for (let k = 0.2; k < t; k += 0.2) if (deep(k) > 0) { let a = k - 0.2, b = k; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (deep(m) > 0) b = m; else a = m; } t = b; ours = false; deep(b); const l = p.length(); what = pondDepthAt(p.x / l, p.y / l, p.z / l, W.puddle.value as number) > 0.004 ? 'water' : 'soil'; n.copy(p).normalize(); break; }
     this.ray.set(o, d); this.ray.near = 0.3;

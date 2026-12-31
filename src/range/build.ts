@@ -128,7 +128,7 @@ export function buildRange(): RangeParts {
       target({ kind: 'metal', bone: b, base, shape: g.poly ? { k: 'poly', p: g.poly.map(([a, c]) => [a, c + y]) } : { k: 'disc', r: g.r, y }, stuff: 'steel', points: g.pts, hang: g.hang }); }
   };
   rack(-1.75, 6.9, 1.5, 1.52, [{ x: -0.46, r: 0.17, hang: 0.5, c: WHITE, pts: 10 }, { x: 0.04, r: 0.125, hang: 0.42, c: WHITE, pts: 15 }, { x: 0.45, r: 0.085, hang: 0.36, c: WHITE, pts: 25 }], 0.08);
-  rack(2.55, 12.0, 1.1, 1.9, [{ x: -0.26, r: 0.16, hang: 0.46, poly: [[-0.1, 0.16], [0.1, 0.16], [0.125, 0.0], [0.19, -0.13], [0.19, -0.17], [-0.19, -0.17], [-0.19, -0.13], [-0.125, 0]], c: YELL, pts: 25 }, { x: 0.27, r: 0.13, hang: 0.44, poly: star(0, 0, 0.19, 0.085), c: WHITE, pts: 30 }], -0.14);
+  rack(1.75, 12.0, 1.1, 2.4, [{ x: -0.26, r: 0.16, hang: 0.46, poly: [[-0.1, 0.16], [0.1, 0.16], [0.125, 0.0], [0.19, -0.13], [0.19, -0.17], [-0.19, -0.17], [-0.19, -0.13], [-0.125, 0]], c: YELL, pts: 25 }, { x: 0.27, r: 0.13, hang: 0.44, poly: star(0, 0, 0.19, 0.085), c: WHITE, pts: 30 }], -0.14);
 
   // paper on painted boards
   const paper = (x: number, s: number, y: number, S: number, yaw = 0) => {
@@ -139,7 +139,7 @@ export function buildRange(): RangeParts {
     for (const a of [-1, 1]) for (const c of [-1, 1]) add(at(lathe([[0, 0.004], [0.004, 0.0032], [0.0062, 0.0004], [0.006, -0.001]], 9), [0, 0, 0], [PI / 2, 0, 0]), FIN.steelPaint, RED, b, T(a * S * 0.47, c * S * 0.47, 0.005)); wall(f, -S * 0.36, -0.03, S * 0.36, -0.03, 0.07);
     target({ kind: 'paper', bone: b, base: f.clone().multiply(T(0, y, 0.0095)), shape: { k: 'box', x: S / 2, y: S / 2, z: 0.004 }, stuff: 'paper', points: 10 });
   };
-  paper(1.15, 5.0, 1.12, 0.52, -0.1); paper(2.52, 9.35, 1.5, 0.6, -0.16); paper(0.08, 13.8, 1.82, 0.66);
+  paper(1.15, 5.0, 1.12, 0.52, -0.1); paper(2.52, 9.35, 1.5, 0.6, -0.16); paper(0.08, 13.8, 2.36, 0.66);
 
   // cut-outs that stand up behind low boxes
   const popup = (x: number, s: number, y: number, draw: (b: number) => [number, number][], pts: number) => {
@@ -151,7 +151,7 @@ export function buildRange(): RangeParts {
   const moon = (b: number) => { const p: [number, number][] = [...Array.from({ length: 22 }, (_, i) => { const t = -PI * 0.62 + (i / 21) * PI * 1.24 + PI; return [0.05 + Math.cos(t) * 0.2, 0.42 + Math.sin(t) * 0.2] as [number, number]; }), ...Array.from({ length: 18 }, (_, i) => { const t = PI + PI * 0.5 - (i / 17) * PI; return [0.075 + Math.cos(t) * 0.125, 0.42 + Math.sin(t) * 0.165] as [number, number]; })]; cut(p, 0.02, 0, YELL, b); return p; };
   const pot = (b: number) => { const p: [number, number][] = [[-0.12, 0.2], [0.12, 0.2], [0.17, 0.27], [0.18, 0.35], [0.28, 0.46], [0.24, 0.48], [0.15, 0.42], [0.1, 0.48], [0.03, 0.5], [0.025, 0.53], [-0.025, 0.53], [-0.03, 0.5], [-0.1, 0.48], [-0.16, 0.42], [-0.26, 0.44], [-0.29, 0.36], [-0.25, 0.28], [-0.17, 0.26]]; cut(p, 0.02, 0, BLUE, b); cut(ellipse(0, 0.35, 0.06, 0.06, 20), 0.004, 0.012, WHITE, b); cut([[-0.24, 0.32], [-0.185, 0.3], [-0.175, 0.39], [-0.235, 0.41]], 0.003, 0.0115, DARK, b); return p; };
   const flower = (b: number) => { cut([[-0.012, 0.05], [0.012, 0.05], [0.012, 0.32], [-0.012, 0.32]], 0.02, 0, GREEN, b); const p = Array.from({ length: 48 }, (_, i) => { const t = (i / 48) * PI * 2, r = 0.135 + 0.055 * Math.abs(Math.cos(t * 3)); return [Math.cos(t) * r, 0.44 + Math.sin(t) * r] as [number, number]; }); cut(p, 0.02, 0.001, WHITE, b); cut(ellipse(0, 0.44, 0.06, 0.06, 20), 0.005, 0.0125, YELL, b); return p; };
-  popup(-2.45, 4.3, 0.34, tree, 10); popup(0.15, 7.4, 0.36, pot, 15); popup(2.7, 7.0, 0.4, flower, 15); popup(-1.5, 11.6, 0.72, moon, 20);
+  popup(-2.45, 4.3, 0.34, tree, 10); popup(0.15, 7.4, 0.36, pot, 15); popup(2.7, 7.0, 0.4, flower, 15); popup(3.7, 11.2, 1.0, moon, 20);
 
   // two mechanical tracks: rails on trestles, an endless cable over spoked pulleys, a cut-out on a trolley
   const track = (x: number, s: number, y: number, L: number, draw: (b: number) => [number, number][], pts: number) => {
@@ -165,7 +165,7 @@ export function buildRange(): RangeParts {
   };
   const balloon = (b: number) => { const p = Array.from({ length: 34 }, (_, i) => { const t = (i / 34) * PI * 2, y = Math.sin(t), k = y < 0 ? 1 - 0.42 * y * y : 1; return [Math.cos(t) * 0.185 * k, 0.5 + y * (y < 0 ? 0.24 : 0.19)] as [number, number]; }); cut(p, 0.02, 0, RED, b); for (const x of [-0.09, 0.09]) cut(ellipse(x, 0.505, 0.032, 0.165, 22), 0.004, 0.0115, WHITE, b); cut([[-0.05, 0.13], [0.05, 0.13], [0.06, 0.2], [-0.06, 0.2]], 0.022, 0.001, rgb(0x7a5430), b); return p; };
   const house = (b: number) => { const p: [number, number][] = [[-0.19, 0.12], [0.19, 0.12], [0.19, 0.38], [0.24, 0.37], [0.11, 0.54], [0.11, 0.62], [0.06, 0.62], [0.06, 0.6], [0, 0.66], [-0.24, 0.37], [-0.19, 0.38]]; cut(p, 0.02, 0, WHITE, b); cut([[-0.24, 0.37], [0, 0.66], [0.24, 0.37], [0.2, 0.36], [0, 0.6], [-0.2, 0.36]], 0.005, 0.0125, RED, b); cut([[-0.035, 0.12], [0.035, 0.12], [0.035, 0.27], [-0.035, 0.27]], 0.004, 0.012, BLUE, b); for (const x of [-0.11, 0.11]) cut([[x - 0.033, 0.22], [x + 0.033, 0.22], [x + 0.033, 0.3], [x - 0.033, 0.3]], 0.004, 0.012, DARK, b); return p; };
-  track(0.3, 8.9, 0.62, 1.55, balloon, 20); track(-0.5, 12.7, 1.12, 1.7, house, 30);
+  track(0.3, 8.9, 0.62, 1.55, balloon, 20); track(-0.5, 12.7, 1.5, 1.7, house, 30);
 
   // ---- things that break: every shard is a bone, whole until the bones part ----
   /** Split a mesh into shards round scattered seeds; jagged along its triangles. */
@@ -187,7 +187,7 @@ export function buildRange(): RangeParts {
     for (const x of [0.33, 0.64]) { board(f, 0.018, 0.016, [x - 0.05, y, -0.02], [x - 0.05, y + 0.1, -0.055]); board(f, 0.018, 0.016, [x + 0.05, y, -0.02], [x + 0.05, y + 0.1, -0.055]); board(f, 0.022, 0.03, [x - 0.08, y + 0.012, 0.012], [x + 0.08, y + 0.012, 0.012]); plate(x > 0.5 ? rgb(0x2b5b86) : rgb(0x8b2f24), P(x, 0.135, 0, -0.14)); }
   }
   { // clay discs clipped to a wire line, wooden block and bottle on a far stump
-    const f = frameAt(-2.75, 9.1, 0.18); board(f, 0.06, 0.06, [-0.5, -0.22, 0], [-0.5, 1.72, 0]); board(f, 0.06, 0.06, [0.5, -0.22, 0], [0.5, 1.7, 0]); add(pipe([[-0.5, 1.62, 0], [0, 1.585, 0], [0.5, 1.6, 0]], 0.0025, { segs: 12, radial: 5 }), FIN.steel, none, 0, f); for (const k of [-0.5, 0.5]) wall(f, k, 0, k, 0, 0.07); for (const x of [-0.26, 0.02, 0.28]) { add(pipe([[x, 1.59, 0], [x, 1.53, -0.004]], 0.002, { radial: 5 }), FIN.steel, none, 0, f); clay(f.clone().multiply(T(x, 1.475, 0))); }
+    const f = frameAt(-2.75, 9.1, 0.18); board(f, 0.06, 0.06, [-0.5, -0.22, 0], [-0.5, 2.27, 0]); board(f, 0.06, 0.06, [0.5, -0.22, 0], [0.5, 2.25, 0]); add(pipe([[-0.5, 2.17, 0], [0, 2.135, 0], [0.5, 2.15, 0]], 0.0025, { segs: 12, radial: 5 }), FIN.steel, none, 0, f); for (const k of [-0.5, 0.5]) wall(f, k, 0, k, 0, 0.07); for (const x of [-0.26, 0.02, 0.28]) { add(pipe([[x, 2.14, 0], [x, 2.08, -0.004]], 0.002, { radial: 5 }), FIN.steel, none, 0, f); clay(f.clone().multiply(T(x, 2.025, 0))); }
     const g = frameAt(1.35, 10.9); add(lathe([[0, 0.62], [0.14, 0.62], [0.155, 0.6], [0.15, 0.3], [0.165, 0.1], [0.2, -0.15]], 24), FIN.wood, none, 0, g, { stuff: 'wood', dirt: low }); wall(g, 0, 0, 0, 0, 0.18); bottle(rgb(0x7a1f1a, 1.3), g.clone().multiply(T(-0.05, 0.62, 0)), 1.1); top(g.clone().multiply(T(0.08, 0.62, 0, 0, 0.5)), BLUE);
   }
 

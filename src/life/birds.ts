@@ -38,6 +38,9 @@ const plumage = (): THREE.MeshStandardNodeMaterial => {
   return m;
 };
 
+/** After a loud noise the swallows climb and scatter, then drift back over most of a minute. */
+const fear = TSL.uniform(0), fearAt = TSL.uniform(new THREE.Vector3(0, 22, 0));
+
 /** `inspect` replaces the great loops by a slow small circle round one point, for the viewer. */
 export function swallows(count: number, seed: number, inspect?: V3): THREE.Mesh {
   const rng = new Rng(seed), geo = instanced(swallow(), count, { seed: { size: 4, fill: (i) => [rng.range(-0.5, 0.5) + (i < count - 3 ? 0 : 2.6), rng.next() * 6.283, rng.next(), rng.next()] } });
@@ -48,7 +51,7 @@ export function swallows(count: number, seed: number, inspect?: V3): THREE.Mesh 
     const turn = t.mul(mix(0.36, -0.33, second)).add(s.x.mul(0.62)).add(sin(t.mul(0.47).add(a)).mul(0.13)).add(sin(t.mul(0.83).add(a.mul(2.7))).mul(0.05));
     const cone = float(0.86).add(sin(t.mul(0.171).add(second.mul(2))).mul(0.20)).add(sin(t.mul(0.61).add(a.mul(1.9))).mul(0.12)).add(sin(t.mul(1.27).add(a.mul(3.1))).mul(0.035));
     const alt = float(7.8).add(sin(t.mul(0.29).add(a.mul(1.3))).mul(1.5)).add(sin(t.mul(0.77).add(a.mul(2.2))).mul(1.0)).add(s.z.sub(0.5).mul(1.6)).clamp(6, 12);
-    return axis.mul(cos(cone)).add(e1.mul(cos(turn)).add(e2.mul(sin(turn))).mul(sin(cone))).mul(alt.add(22));
+    const P0 = axis.mul(cos(cone)).add(e1.mul(cos(turn)).add(e2.mul(sin(turn))).mul(sin(cone))).mul(alt.add(22)).toVar(), off = P0.sub(fearAt); return P0.add(normalize(P0).mul(fear.mul(s.z.mul(5).add(4)))).add(normalize(off).mul(fear.mul(TSL.exp(off.length().mul(-0.045))).mul(s.w.mul(6).add(7))));
   });
   const m = plumage(), vN = varyingProperty('vec3', 'v_birdN');
   m.positionNode = tracked(Fn(() => {
@@ -72,7 +75,7 @@ interface Bird { mode: number; at: THREE.Vector3; from: THREE.Vector3; to: THREE
 export interface BirdOptions { swallows?: number; sparrows?: number; seed?: number; ground?: V3[] }
 
 /** `perches`: world-space points where a small bird can stand (branches, fence posts, chimney). Night-side ones are ignored. */
-export function createBirds(perches: V3[] = [], opts: BirdOptions = {}): Asset {
+export function createBirds(perches: V3[] = [], opts: BirdOptions = {}): Asset & { /** a shot, a crash */ startle(at: THREE.Vector3): void } {
   const group = new THREE.Group(), rng = new Rng(opts.seed ?? 31), n = opts.sparrows ?? 3; group.add(swallows(Math.min(11, Math.max(1, opts.swallows ?? 9)), opts.seed ?? 31));
   const sunny = (p: V3) => { const l = Math.hypot(...p); return (p[0] * sun.dir[0] + p[1] * sun.dir[1] + p[2] * sun.dir[2]) / l > -0.1; };
   // bare earth where a sparrow is not lost in the grass: the footpath and the trodden track
@@ -105,8 +108,9 @@ export function createBirds(perches: V3[] = [], opts: BirdOptions = {}): Asset {
   const heading = (yaw: number) => { e.set(0, 1, 0); if (Math.abs(up.y) > 0.9) e.set(1, 0, 0); r.crossVectors(e, up).normalize(); f.crossVectors(up, r).multiplyScalar(Math.cos(yaw)).addScaledVector(r, Math.sin(yaw)); };
   const yawTo = (v: THREE.Vector3) => { heading(0); return Math.atan2(v.dot(r), v.dot(f)); };
   const settleGround = (p: THREE.Vector3) => { const l = p.length(); p.multiplyScalar((groundRadiusCpu([p.x / l, p.y / l, p.z / l]) + 0.012) / l); };
+  let scare = 0, lift = 0;
   const fly = (c: Bird, player: THREE.Vector3) => {
-    let best = -1, score = -1e9; for (let k = 0; k < spots.length; k++) { if (birds.some((o) => o.spot === k)) continue; const s = spots[k]!.p, d = s.distanceTo(player), l = s.distanceTo(c.at); if (d < 5) continue; const v = -l * 0.25 + rng.next() * 4; if (v > score) { score = v; best = k; } }
+    let best = -1, score = -1e9; for (let k = 0; k < spots.length; k++) { if (birds.some((o) => o.spot === k)) continue; const s = spots[k]!.p, d = s.distanceTo(player), l = s.distanceTo(c.at); if (d < 5 + 17 * scare) continue; const v = -l * 0.25 + rng.next() * 4; if (v > score) { score = v; best = k; } }
     if (best < 0) return false;
     c.spot = best; c.ground = spots[best]!.ground; c.from.copy(c.at); c.to.copy(spots[best]!.p); c.dur = Math.max(0.8, c.from.distanceTo(c.to) / 6.5); c.t = 0; c.mode = enum_.fly; c.away = rng.range(25, 70); return true;
   };
@@ -134,5 +138,6 @@ export function createBirds(perches: V3[] = [], opts: BirdOptions = {}): Asset {
   };
   const run = (dt: number, player: THREE.Vector3) => { for (let i = 0; i < n; i++) step1(i, dt, player); live.needsUpdate = true; };
   run(0.001, new THREE.Vector3(0, 1e3, 0));
-  return { object: worldSpace(group), update: (fi: FrameInfo) => run(Math.min(fi.dt, 0.05), fi.playerPos) };
+  return { object: worldSpace(group), update: (fi: FrameInfo) => { scare = Math.max(0, scare - fi.dt / 48); lift += (Math.min(1, scare * 1.8) - lift) * (1 - Math.exp(-fi.dt * (scare * 1.8 > lift ? 1.5 : 0.25))); fear.value = lift; run(Math.min(fi.dt, 0.05), fi.playerPos); },
+    startle(at: THREE.Vector3) { scare = 1; (fearAt.value as THREE.Vector3).copy(at); for (const c of birds) if (c.mode !== enum_.fly && c.at.distanceTo(at) < 24) c.away = Math.min(c.away, rng.range(0.03, 0.45)); } };
 }

@@ -9,7 +9,7 @@ interface Slider { input: HTMLInputElement; out: HTMLElement; get: () => number;
 const pct = (v: number) => `${Math.round(v * 100)}`, wrap = (a: number) => ((a % 360) + 360) % 360;
 
 export class WeatherPanel {
-  open = false;
+  open = false; private rangeButtons: HTMLButtonElement[] = [];
   private root = el('aside', 'weather'); private app: App; private sliders: Slider[] = []; private look = new Vector3(); private presetButtons: HTMLButtonElement[] = []; private solarButtons: HTMLButtonElement[] = []; private toggles: { b: HTMLButtonElement; get: () => boolean }[] = [];
   constructor(ui: HTMLElement, app: App, store: { get(k: string): string | null; set(k: string, v: string): void }) {
     this.app = app; const w = app.weather, pos = app.camera.position, r = this.root; r.setAttribute('aria-label', 'Weather and light'); r.inert = true;
@@ -27,6 +27,8 @@ export class WeatherPanel {
     slider('Sun height', -60, 88, 0.5, () => w.sunAt(pos).elev, (v) => w.tuneSun(pos, v, w.sunAt(pos).az), (v) => `${Math.round(v)}\u00b0`); slider('Sun bearing', 0, 360, 1, () => wrap(w.sunAt(pos).az), (v) => w.tuneSun(pos, w.sunAt(pos).elev, v), (v) => `${Math.round(v)}\u00b0`);
     r.append(el('h2', '', 'Change')); slider('Takes', 3, 180, 1, () => w.duration, (v) => { w.duration = v; store.set('span', String(v)); }, (v) => `${Math.round(v)} s`);
     const box = el('div', 'pick'); box.append(toggle('Weather moves on by itself', () => w.auto, (v) => { w.auto = v; }), toggle('Softer lightning', () => w.reducedFlashing, (v) => { w.reducedFlashing = v; store.set('flashing', v ? 'soft' : 'full'); })); r.append(box);
+    const D = ['Gentle', 'Steady', 'Brisk'], set = (i: number) => { store.set('difficulty', String(i)); if (app.world?.range) app.world.range.difficulty = i; }; this.rangeButtons = choices('The range', D, set);
+    const more = el('div', 'pick'); more.append(toggle('Time slows for a fine hit', () => store.get('slowmo') !== 'off', (v) => { store.set('slowmo', v ? 'on' : 'off'); if (app.world?.range) app.world.range.slowMotion = v; })); r.append(more);
     ui.append(r);
   }
   show() { this.open = true; this.root.inert = false; this.root.classList.add('open'); this.refresh(true); }

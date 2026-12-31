@@ -3,7 +3,7 @@ import './style.css';
 import type { PresetName } from '../core/quality.ts';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const KEYS = [['W A S D', 'drive, walk'], ['Mouse', 'look around'], ['F', 'climb off and on'], ['Shift', 'full throttle, run'], ['Space', 'brake, jump'], ['Ctrl', 'crouch'], ['E', 'blades'], ['L', 'headlights'], ['Tab', 'weather and light'], ['V', 'next weather'], ['T', 'next light'], ['C', 'change camera'], ['P', 'photo mode'], ['R', 'back on its wheels'], ['H', 'hide all words'], ['F3', 'performance']] as const;
+const KEYS = [['W A S D', 'drive, walk'], ['Mouse', 'look around'], ['F', 'climb off and on'], ['Shift', 'full throttle, run'], ['Space', 'brake, jump'], ['Ctrl', 'crouch'], ['E', 'blades'], ['L', 'headlights'], ['Tab', 'weather and light'], ['V', 'next weather'], ['T', 'next light'], ['C', 'change camera'], ['P', 'photo mode'], ['1', 'rifle in hand, on the back'], ['Left, right', 'shoot, aim'], ['R', 'reload'], ['G', 'look it over, hold to turn it'], ['B', 'lower it'], ['M', 'games at the range'], ['Backspace', 'back on its wheels'], ['H', 'hide all words'], ['F3', 'performance']] as const;
 const QUALITY: [PresetName, string, string][] = [
   ['low', 'Low', 'For integrated graphics.'], ['medium', 'Medium', 'Lighter grass and shadows.'], ['high', 'High', 'The intended look at 1080p.'],
   ['ultra', 'Ultra', 'Denser meadow, sharper image. Wants a strong GPU.'], ['cinematic', 'Cinematic', 'For photographs. Not meant to run smoothly.'],

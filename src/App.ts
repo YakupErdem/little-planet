@@ -70,7 +70,7 @@ export class App {
     this.world = new World(this.scene, this.cut, q, this.physics); await this.world.build((l, k) => progress(l, 0.25 + k * 0.5));
     this.fx = new Fx(q); this.fx.shot = this.world.shots; this.wade = new Wade(this.fx); this.world.dressWeather(this.fx); this.weather.onStrike = (s) => { this.fx.strike(s, this.camera.position); this.audio?.thunder(s); };
     const trees = [SITES.apple, SITES.birchA, SITES.birchB, SITES.birchC, SITES.pineA, SITES.pineB, SITES.pineC, SITES.deadTree].map((x) => x.dir), p = this.physics;
-    this.audio = new Soundscape({ oak: SITES.oak.dir, house: SITES.house.dir, trees, clothesline: SITES.clothesline.dir }); p.onBump = (k) => this.audio?.bump(k);
+    this.audio = new Soundscape({ oak: SITES.oak.dir, house: SITES.house.dir, trees, clothesline: SITES.clothesline.dir }); p.onBump = (k) => this.audio?.bump(k); this.wireRifle();
     this.af = { state: p.state, dt: 0, time: 0, listenerPos: this.camera.position, listenerForward: this.aDir, listenerUp: U.camUp.value, mowerPos: p.pos, mowerFwd: p.fwd, mowerUp: p.up, sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true, sky: { rain: 0, puddle: 0, leaf: 0, drip: 0, calm: 1, spray: 0 }, self: { exertion: 0, flow: 0 } };
     this.physics.colliders = this.world.walker.colliders = this.world.colliders; this.wireWalker(); this.physics.place(SITES.start.dir, SITES.start.heading);
     this.rig.set({ mode: 'orbit', shot: 0 }); this.tick(1 / 60, true);
@@ -153,6 +153,7 @@ export class App {
     this.wade.update(sim, p, foot ? wk.feet : null, wk.vel);
     this.fx.update(U.dt.value, 2 / (c.projectionMatrix.elements[5]! * this.renderer.domElement.height), c.position, this.camVel, this.world.hullMatrix, Math.exp(Math.max(-20, this.exposure)), this.weather.reducedFlashing);
     if (this.audio && !warm) {
+      const rg = this.world.range; if (rg) { this.audio.rails(rg.rail, rg.parts.centre); rg.rail = 0; }
       const f = this.af, m = p.pos, l = m.length(); f.dt = dt; f.time = U.time.value; this.camera.getWorldDirection(this.aDir); f.sunElevation = e; f.gust = gustAt(c.position, f.time); f.cutting = s.bladeSpeed > 0.45 ? cutting : 0;
       f.surface.gravel = s.onGravel; f.surface.soil = ecologyAt(m.x / l, m.y / l, m.z / l, 0); f.firstPerson = this.rig.mode === 'first' && !photo; const q = f.sky; q.rain = W.rain.value; q.puddle = W.puddle.value; q.drip = W.drip.value; q.leaf = W.wetLeaf.value; q.calm = this.weather.calm; q.spray = this.wade.spray; f.self.exertion = wk.exertion; f.self.flow = Math.cos(wk.pose.breath * 1.45 + 0.3) * (0.4 + 0.6 * wk.exertion); this.audio.update(f);
     }
@@ -168,6 +169,13 @@ export class App {
     const w = this.world.walker, p = this.physics;
     w.onStep = (e) => { this.audio?.footstep(this.wade.step(e, w.vel, w.speed > 2.1)); }; w.onJump = () => this.audio?.mount('jump');
     w.onMount = (what, side) => { this.audio?.mount(what); if (what === 'leave') { p.engineOn = false; this.audio?.ignition(false); } else if (what === 'push') p.nudge(-0.05, side * -0.12); else if (what === 'ground') p.nudge(-0.1, side * -0.05); else if (what === 'plate') p.nudge(0.07, side * 0.22); else if (what === 'sit') p.nudge(0.13, side * -0.08); else if (what === 'seated') { p.engineOn = true; this.audio?.ignition(true); } };
+  }
+
+  /** What the rifle and the range do is heard here. */
+  private wireRifle() {
+    const W = this.world, g = W.weapon, r = W.range, a = this.audio!; if (!g) return; g.onCue = (n, s) => a.cue(n, s); W.onShot = (s) => a.shot(s.aimed); if (W.shots) W.shots.onCase = (at, k) => { if (at.distanceTo(this.camera.position) < 6) a.cue('case', k); };
+    W.onImpact = (at, what, target) => { if (target) return; a.hit(what === 'steel' ? 'stone' : what === 'wood' ? 'splinter' : what === 'cloth' || what === 'leaf' ? 'hay' : what, at, 0.55); };
+    if (r) r.onSound = (k, at, stuff, s) => { if (k === 'ring') a.hit('ring', at, 1, s); else if (k === 'shatter') a.hit(stuff === 'glass' ? 'glass' : stuff === 'wood' ? 'thud' : 'clay', at, 1); else if (k === 'bits') a.hit(stuff === 'glass' ? 'bitsGlass' : stuff === 'wood' ? 'bitsWood' : 'bitsClay', at, s); else a.hit(k, at, s); };
   }
 
   /** Test hooks used by tools/play.mjs. */
