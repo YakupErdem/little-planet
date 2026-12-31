@@ -42,8 +42,12 @@ export class World {
   /** The driver once he is on his feet; his arms and body move from the seat into `figure` meanwhile. */
   readonly walker = new Walker(); private figure = new THREE.Group(); private seat: THREE.Object3D | null = null; private player = new THREE.Vector3();
   private placed: Placed[] = []; private free: Asset[] = []; private clippings: Clippings; private scene: THREE.Scene; private p: MowerPhysics; private q: Quality; private cut: CutMask;
-  private beam = new THREE.SpotLight(0xffe2b8, 0, 26, 0.62, 0.75, 1.7); private lamp = new THREE.PointLight(0xffb266, 0, 9, 1.8); private lamps: THREE.Vector3[] = []; private beamK = 0; private v = new THREE.Vector3(); private n = new THREE.Vector3();
+  private beam = new THREE.SpotLight(0xffe2b8, 0, 26, 0.62, 0.75, 1.7); private lamp = new THREE.PointLight(0xffb266, 0, 9, 1.8); private lamps: THREE.Vector3[] = []; private lampOn = TSL.uniform(new THREE.Vector4()); private lampI: N; private beamK = 0; private v = new THREE.Vector3(); private n = new THREE.Vector3();
   constructor(scene: THREE.Scene, cut: CutMask, q: Quality, p: MowerPhysics) {
+    { // a flame is not a point: its light stops growing within a hand's breadth, and the oil tank under it throws a shadow
+      const q: N = this.lampOn, r: N = TSL.positionWorld.sub(q.xyz), d2: N = r.dot(r), down: N = r.normalize().dot(q.xyz.normalize()), near: N = d2.div(d2.add(0.2));
+      this.lampI = TSL.uniform(0); (this.lamp as N).colorNode = TSL.vec3(1, 0.447, 0.133).mul(this.lampI).mul(near).mul(TSL.mix(1, TSL.smoothstep(-0.95, -0.72, down).mul(0.85).add(0.15), q.w));
+    }
     this.figure.name = 'figure'; this.figure.matrixAutoUpdate = false; scene.add(this.figure); this.scene = scene; this.q = q; this.cut = cut; this.clippings = new Clippings(q.clippings, cut); scene.add(this.clippings.mesh, this.beam, this.beam.target, this.lamp); this.p = p;
     this.info = { time: 0, dt: 0, camera: null as unknown as THREE.PerspectiveCamera, playerPos: this.player, playerVel: p.vel, sunElevation: 0, night: 0, gust: 0 };
   }
@@ -172,8 +176,8 @@ export class World {
     const p = this.p, on = p.state.headlights ? 1 : 0; this.beamK += (on - this.beamK) * (1 - Math.exp(-dt * 11)); U.headlight.value = this.beamK;
     this.beam.intensity = 3.4 * this.beamK; this.beam.position.copy(p.pos).addScaledVector(p.up, 0.62).addScaledVector(p.fwd, 1.02); this.beam.target.position.copy(p.pos).addScaledVector(p.fwd, 5.2).addScaledVector(p.up, -0.75); this.beam.target.updateMatrixWorld(); this.beam.updateMatrixWorld();
     let best = 1e9; for (const l of this.lamps) { const d = l.distanceTo(cp); if (d < best) { best = d; this.lamp.position.copy(l); } }
-    const flick = 0.94 + 0.06 * Math.sin(U.time.value * 7.3) * Math.sin(U.time.value * 11.9 + 1); this.lamp.intensity = night * 0.75 * flick * THREE.MathUtils.smoothstep(16 - best, 0, 5);
-    const f = this.shots?.flash ?? 0; if (f > 0) { this.lamp.position.copy(this.shots!.at); this.lamp.intensity = Math.max(this.lamp.intensity, f * f * this.shots!.power * 2.6); } this.lamp.updateMatrixWorld();
+    const flick = 0.94 + 0.06 * Math.sin(U.time.value * 7.3) * Math.sin(U.time.value * 11.9 + 1); let glow = night * 0.95 * flick * THREE.MathUtils.smoothstep(16 - best, 0, 5);
+    const f = this.shots?.flash ?? 0; if (f > 0) { this.lamp.position.copy(this.shots!.at); glow = Math.max(glow, f * f * this.shots!.power * 2.6); } this.lampI.value = this.lamp.intensity = glow; const q = this.lampOn.value as THREE.Vector4; q.set(this.lamp.position.x, this.lamp.position.y, this.lamp.position.z, f > 0 ? 0 : 1); this.lamp.updateMatrixWorld();
   }
   /** The eye closes a little when lamps are in play. */
   exposureBias(_c: THREE.PerspectiveCamera) { return 1 - 0.28 * this.beamK * U.night.value; }

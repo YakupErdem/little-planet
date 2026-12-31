@@ -119,7 +119,7 @@ export const lampGlass = once(() => {
   m.opacityNode = mix(rim.mul(0.5).add(0.1).add(soot.mul(0.72)), on.mul(aux.x), fl);
   // blue base, amber body, pale tip-to-core; the globe itself catches a little of it
   const fc: N = mix(vec3(1, 0.36, 0.06), vec3(1, 0.72, 0.32), aux.x).mul(aux.x.mul(1.6).add(0.4));
-  m.emissiveNode = mix(vec3(1, 0.42, 0.1).mul(rim.mul(0.035).add(0.006)).mul(soot.oneMinus()), fc.mul(0.8), fl).mul(on).mul(flick);
+  m.emissiveNode = mix(vec3(1, 0.42, 0.1).mul(rim.mul(0.16).add(0.05)).mul(soot.oneMinus()), fc.mul(3.2), fl).mul(on).mul(flick);
   return m;
 });
 /**

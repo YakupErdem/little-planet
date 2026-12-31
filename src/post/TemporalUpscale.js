@@ -610,7 +610,9 @@ class TAAUNode extends Node {
 			const isDepthChanged = closestDepth.sub( previousDepth ).abs().greaterThan( this.depthThreshold );
 			const canLock = isValidUV.and( isDepthChanged.not() );
 			const lock = canLock.select( thinFeature.mul( moving.oneMinus() ), float( 0 ) );
-			const lockedHistoryColor = mix( clippedHistoryColor, historyColor, lock );
+			// A locked feature may outshine this frame's samples, but not by a different light: after lightning
+			// or a change of sun the old brightness must not survive on edges.
+			const lockedHistoryColor = mix( clippedHistoryColor, historyColor.clamp( sampleMin.mul( 0.7 ), sampleMax.mul( 1.45 ) ), lock );
 
 			// Scale coverage by the pixel area ratio and reject nonpositive sums.
 

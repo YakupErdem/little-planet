@@ -57,7 +57,7 @@ export class Pipeline {
       const wp = worldAt(uv(), dz).toVar(), up = normalize(wp);
       const lum = luminance(c.rgb);
       if (q.ao) {
-        this.aoPass = ao(depth, null as N, camera); this.aoPass.resolutionScale = 0.5; this.aoPass.useTemporalFiltering = true; this.aoPass.radius.value = 0.3; this.aoPass.thickness.value = 0.35; this.aoPass.samples.value = q.name === 'cinematic' ? 16 : 8; this.aoPass.scale.value = 1.15;
+        this.aoPass = ao(depth, null as N, camera); this.aoPass.resolutionScale = 0.5; this.aoPass.useTemporalFiltering = true; this.aoPass.radius.value = 0.3; this.aoPass.thickness.value = 0.35; this.aoPass.samples.value = q.name === 'cinematic' ? 16 : 8; this.aoPass.scale.value = 1.45;
         const a = tent(this.aoPass.getTextureNode(), uv(), 1);
         // occlusion belongs to ambient light: brightly sunlit pixels keep most of their energy
         const amb = luminance(ambientAt(wp, up)).div(Math.PI).mul(0.16), k = clamp(amb.div(max(lum, 1e-5)), 0.35, 1);
@@ -88,7 +88,7 @@ export class Pipeline {
         const cs = dot(rd, U.sunDir), g = 0.72, ph = float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(cs.mul(2 * g)).pow(1.5)).mul(0.8).add(0.03), prev = float(0).toVar();
         Loop(n, ({ i }: N) => {
           const t1 = L.mul(float(i).add(1).div(n).pow(1.6)), dt = t1.sub(prev), p = U.camPos.add(rd.mul(prev.add(dt.mul(jit)))).toVar(); prev.assign(t1);
-          const alt = p.length().sub(PLANET_RADIUS), den = exp(alt.max(0).mul(-0.24)).mul(0.0042).mul(W.haze).toVar();
+          const alt = p.length().sub(PLANET_RADIUS), den = exp(alt.max(0).mul(-0.24)).mul(0.0031).mul(W.haze).toVar();
           If(W.mist.greaterThan(0.002), () => { const m = noise3(p.mul(0.16).add(W.windDrift.mul(0.012))), m2 = noise3(p.mul(0.47).sub(W.windDrift.mul(0.02))); den.addAssign(exp(alt.max(0).mul(-1.5)).mul(smoothstep(0.28, 0.75, m.r.mul(0.65).add(m2.r.mul(0.35)))).mul(W.mist).mul(0.2)); });
           const a = den.mul(step2(alt)).mul(dt);
           const sh = key.sampleFar(p);
@@ -181,7 +181,7 @@ export class Pipeline {
       // print grade in display-linear: gentle S-curve, warm highlights, cool shadows, restrained chroma
       // rods see no colour: moonlit tones lose chroma and lean blue, lamplit ones keep it
       const l = luminance(t), rod = U.night.mul(smoothstep(0.2, 0.03, l)).mul(0.62), sat = mix(vec3(l).mul(mix(vec3(1), vec3(0.8, 0.98, 1.3), rod)), t, mix(float(1.16), 0.42, rod)).max(0);
-      const con = sat.mul(sat.mul(0.62).add(0.7)).div(float(1).add(sat.mul(sat).mul(0.22))); 
+      const con = sat.mul(sat.mul(0.86).add(0.56)).div(float(1).add(sat.mul(sat).mul(0.38))); 
       const graded = con.mul(mix(vec3(0.985, 1, 1.03), vec3(1.022, 1.004, 0.965), smoothstep(0.02, 0.6, l))).toVar();
       const gr = fract(interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mod(61).mul(vec2(7.13, 3.77)))).mul(7.77)).add(fract(interleavedGradientNoise(screenCoordinate.yx.add(U.frame.mod(53).mul(vec2(2.91, 9.31)))).mul(5.31))).sub(1);
       graded.mulAssign(gr.mul(this.grain).mul(mix(0.055, 0.018, smoothstep(0, 0.5, l))).add(1));

@@ -26,9 +26,9 @@ export function createSkyDome(clouds: Clouds): THREE.Mesh {
     });
     // stars: hashed cells on a sphere of directions, magnitude distribution skewed to faint
     const star = (scale: number, thr: number) => { const q = d.mul(scale), c = floor(q), r = hash31(c), f = fract(q).sub(r.mul(0.6).add(0.2)), g = exp(dot(f, f).mul(-1.05e6 / (scale * scale))); const mag = smoothstep(thr, 1, r.z).pow(5).mul(1.6).add(smoothstep(thr, 1, r.z).mul(0.05)); return mix(vec3(1, 0.82, 0.66), vec3(0.72, 0.84, 1), r.x).mul(g.mul(mag)).mul(sin(U.time.mul(r.y.mul(5).add(2)).add(r.x.mul(40))).mul(0.18).add(0.9)); };
-    const horizonK = smoothstep(-0.28, 0.35, dot(d, U.camUp)), ax = normalize(vec3(0.5, 0.42, -0.76)), band = exp(dot(d, ax).pow(2).mul(-26)), mw = noise3(d.mul(0.9)).r.mul(noise3(d.mul(2.3)).a.mul(0.8).add(0.5));
+    const horizonK = smoothstep(-0.28, 0.35, dot(d, U.camUp)), ax = normalize(vec3(0.5, 0.42, -0.76)), band = exp(dot(d, ax).pow(2).mul(-26)), m1 = noise3(d.mul(0.42)), m2 = noise3(d.mul(1.3).add(m1.xyz.mul(0.12))), m3 = noise3(d.mul(4.7).add(m2.xyz.mul(0.1))), rift = smoothstep(0.0, 0.07, abs(dot(d, ax).add(m1.r.sub(0.5).mul(0.22)))).mul(0.6).add(0.4), mw = m1.r.mul(0.4).add(m2.r.mul(0.38)).add(m3.r.mul(0.22)).mul(rift);
     const cl = clouds.node.sample(screenUV).level(0).a; // even thin cloud puts out the faint ones
-    sky.addAssign(star(110, 0.78).mul(0.05).add(star(170, 0.6).mul(0.03)).mul(cl.pow(5)).add(vec3(0.5, 0.56, 0.72).mul(band.mul(smoothstep(0.18, 0.55, mw)).mul(0.03))).mul(nightK.mul(horizonK)).mul(0.5));
+    sky.addAssign(star(110, 0.78).mul(0.05).add(star(170, 0.6).mul(0.03)).mul(cl.pow(5)).add(vec3(0.5, 0.56, 0.72).mul(band.mul(smoothstep(0.22, 0.72, mw)).mul(0.012))).mul(nightK.mul(horizonK)).mul(0.5));
     // sun disc with limb darkening; 0.53 degrees across
     const cs = dot(d, U.sunDir), r = sqrt(max(float(1).sub(cs.mul(cs)), 0)).div(0.0052), disc = smoothstep(1.05, 0.95, r).mul(cs.greaterThan(0)), limb = float(1).sub(float(0.55).mul(float(1).sub(sqrt(max(float(1).sub(r.mul(r)), 0)))));
     const sunC = sunColorAt(U.camPos).mul(W.sunAtt.mul(W.sunAtt)); // a closed deck hides the disc
@@ -38,7 +38,7 @@ export function createSkyDome(clouds: Clouds): THREE.Mesh {
     const mc = noise3(vec3(dot(d, mt), dot(d, cross(U.moonDir, mt)), 0.3).mul(17)), alb = smoothstep(0.35, 0.62, mc.r).mul(0.5).add(0.5).mul(mc.b.mul(0.2).add(0.9));
     sky.assign(mix(sky, vec3(1, 0.96, 0.88).mul(alb).mul(U.moonE.mul(4.2)).add(sky.mul(0.4)), md));
     sky.addAssign(vec3(0.6, 0.75, 1).mul(exp(mr.mul(-0.16)).mul(0.011)).mul(nightK));
-    const c = clouds.node.sample(screenUV).level(0);
+    const tx = TSL.vec2(0.55).div(TSL.vec2(clouds.node.size(0))), tap = (x: number, y: number): N => clouds.node.sample(screenUV.add(tx.mul(TSL.vec2(x, y)))).level(0), c = tap(1, 1).add(tap(-1, 1)).add(tap(1, -1)).add(tap(-1, -1)).mul(0.25);
     void abs;
     return vec4(sky.mul(c.a).add(c.rgb), 1);
   })();

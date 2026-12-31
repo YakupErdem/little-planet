@@ -8,9 +8,12 @@
 import * as THREE from 'three/webgpu';
 import { TSL, type N } from '../core/tsl.ts';
 import { U, W } from '../core/uniforms.ts';
+import { SUN_DIR } from '../core/sphere.ts';
 import { ambientAt, noise3, skyRadiance, sunColorAt } from '../core/shaderLib.ts';
 const { Fn, vec2, vec3, vec4, float, uniform, texture, uv, normalize, dot, mix, smoothstep, clamp, max, exp, sqrt, asin, Loop, If, Break, fract, interleavedGradientNoise, screenCoordinate, select, cross, sin, cos } = TSL;
 
+/** Fibres of high cloud run round this axis; its poles, where they would curl up, lie on the terminator. */
+const AX = normalize(cross(vec3(...SUN_DIR), vec3(0.2, 1, 0.1)));
 const RV = 2.1, BASE = 1, TOP = 1.62, HALF_PI = Math.PI / 2;
 const drift = (): N => vec3(0.0011, 0.0004, -0.0007).mul(W.cloudT);
 
@@ -27,9 +30,9 @@ const density = /*@__PURE__*/ Fn(([p, detail]: N) => {
     d.assign(clamp(billow(q).add(cov.mul(0.3)).add(W.overcast.mul(0.34)).sub(0.74).mul(profile.mul(0.5).add(0.5)).add(profile.sub(1).mul(0.3)).mul(2.5), 0, 1));
     If(detail.greaterThan(0.5).and(d.greaterThan(0)), () => {
       const c0 = noise3(q.mul(0.9).add(0.17)), b = noise3(q.mul(2.1).add(c0.xyz.mul(0.05))), k = clamp(h.mul(5), 0, 1);
-      const puff = c0.g.mul(0.5).add(b.g.mul(0.33)).toVar(); // rounded cauliflower lobes: distance from cell centres
-      If(detail.greaterThan(1.5), () => { const c = noise3(q.mul(5.3).add(b.xyz.mul(0.07))); puff.addAssign(mix(c.r.oneMinus(), c.g, k).mul(0.2)); }).Else(() => { puff.addAssign(0.09); });
-      d.assign(clamp(d.sub(puff.mul(float(1.02).sub(d.mul(0.6)))).mul(3.4), 0, 1));
+      const puff = c0.g.mul(0.46).add(b.g.mul(0.32)).toVar(); // rounded cauliflower lobes: distance from cell centres
+      If(detail.greaterThan(1.5), () => { const c = noise3(q.mul(4.7).add(b.xyz.mul(0.07))), f = noise3(q.mul(11.3).add(c.xyz.mul(0.08))); puff.addAssign(mix(c.r.oneMinus(), c.g, k).mul(0.2).add(mix(f.r.oneMinus(), f.g, k).mul(0.1))); }).Else(() => { puff.addAssign(0.135); });
+      d.assign(clamp(d.sub(puff.mul(float(1.02).sub(d.mul(0.6)))).mul(5.2), 0, 1));
     });
   });
   return d;
@@ -62,7 +65,7 @@ export class Clouds {
   private prevPos = uniform(new THREE.Vector3(0, 23, 0)); private prevDip = uniform(0.26); private invVP = uniform(new THREE.Matrix4()); private rotOnly = new THREE.Matrix4(); private prevRotVP = uniform(new THREE.Matrix4()); private curRotVP = new THREE.Matrix4();
   /** rgb in-scattered radiance (premultiplied), a transmittance. */
   readonly node: N;
-  private scale: number;
+  private scale: number; private jitter = uniform(new THREE.Vector2()); private tick = 0;
 
   constructor(scale: number, steps: number) {
     this.scale = scale;
@@ -74,40 +77,49 @@ export class Clouds {
 
   private shader(steps: number): N {
     return Fn(() => {
-      const ndc = vec2(uv().x.mul(2).sub(1), uv().y.oneMinus().mul(2).sub(1)), w = this.invVP.mul(vec4(ndc, 1, 1)), dReal = normalize(w.xyz.div(w.w)).toVar();
+      const q = uv().add(this.jitter), ndc = vec2(q.x.mul(2).sub(1), q.y.oneMinus().mul(2).sub(1)), w = this.invVP.mul(vec4(ndc, 1, 1)), dReal = normalize(w.xyz.div(w.w)).toVar();
       const up = U.camUp, zero = float(0), d = remap(dReal, up, U.camDip, zero).toVar(), o = up.mul(RV).toVar();
       const mu = dot(d, up).toVar(), out = vec4(0, 0, 0, 1).toVar(), tMean = float(1.6).toVar();
       const shell = (r: number) => sqrt(max(mu.mul(mu).mul(RV * RV).add(r * r - RV * RV), 0)).sub(mu.mul(RV));
       If(mu.greaterThan(-0.02), () => {
-        const t0 = shell(RV + BASE), t1 = shell(RV + TOP), len = t1.sub(t0).min(1.6), jit = fract(interleavedGradientNoise(screenCoordinate.xy).add(U.frame.mod(64).mul(0.6180339))), dt = len.div(steps);
+        const t0 = shell(RV + BASE), t1 = shell(RV + TOP), len = t1.sub(t0).min(1.6), jit = fract(interleavedGradientNoise(screenCoordinate.xy).add(U.frame.mod(64).mul(0.6180339)));
         const T = float(1).toVar(), L = vec3(0).toVar(), wsum = float(1e-4).toVar(), tsum = float(1.6e-4).toVar();
         const cs = dot(d, U.sunDir), hg = (g: number) => float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(cs.mul(2 * g)).max(1e-3).pow(1.5));
         const phase = mix(hg(-0.18), hg(0.62), 0.55).add(hg(0.93).mul(0.12)).toVar(); // broad lobe plus silver lining
         const mid = normalize(o.add(d.mul(t0.add(len.mul(0.5))))), eff = normalize(mix(up, mid, 0.16).add(U.sunDir.mul(0.05))), sunC = sunColorAt(eff).toVar(), amb = ambientAt(eff, eff).div(Math.PI).toVar(), ambLow = ambientAt(eff, eff.negate()).div(Math.PI).toVar();
         const moon = vec3(0.62, 0.78, 1).mul(U.moonE).mul(smoothstep(-0.1, 0.3, dot(mid, U.moonDir))).toVar(), cm = max(dot(d, U.moonDir), 0);
-        Loop(steps, ({ i }: N) => {
-          const t = t0.add(dt.mul(float(i).add(jit))), p = o.add(d.mul(t)).toVar(), den = density(p, float(2)).toVar();
-          If(den.greaterThan(0.004), () => {
-            let od: N = float(0), ls = 0.035, at = 0;
-            for (let k = 0; k < 4; k++) { at += ls; od = od.add(density(p.add(U.sunDir.mul(at)), float(k < 2 ? 1 : 0)).mul(ls)); ls *= 1.9; }
-            const h = clamp(p.length().sub(RV + BASE).div(TOP - BASE), 0, 1), k = 15;
-            // three octaves of attenuated scattering stand in for multiple scattering
-            const s1 = exp(od.mul(-k)), s2 = exp(od.mul(-k * 0.32)).mul(0.5), s3 = exp(od.mul(-k * 0.1)).mul(0.24);
-            const powder = float(1).sub(exp(den.mul(-5.5))).mul(0.65).add(0.35);
-            const lit = sunC.mul(W.storm.mul(-0.82).add(1)).mul(W.overcast.mul(-0.45).add(1)).mul(phase.mul(s1).add(float(1 / (4 * Math.PI)).mul(s2.add(s3).mul(2.1)))).mul(powder).mul(1.75);
-            const mlit = moon.mul(float(0.035).add(cm.pow(12).mul(0.5))).mul(exp(od.mul(-7)));
-            const a = mix(ambLow, amb, h.mul(0.7).add(0.3)).mul(h.mul(0.5).add(0.34));
-            const sT = exp(den.mul(dt).mul(-k * 1.25)), add = T.mul(sT.oneMinus()).toVar();
-            const near = exp(dot(d, W.flashDir).oneMinus().mul(-14)).mul(1.6).add(0.12), bolt = vec3(0.68, 0.78, 1).mul(W.flash.mul(near).mul(den.mul(0.6).add(0.4)));
-            L.addAssign(lit.add(a.mul(W.storm.mul(h.oneMinus().mul(0.45).add(0.2)).oneMinus())).add(mlit.mul(W.overcast.mul(-0.85).add(1))).add(bolt).mul(add)); wsum.addAssign(add); tsum.addAssign(add.mul(t)); T.mulAssign(sT);
+        // Long strides through clear air, tested against the plain envelope; at a cloud step back and walk it in strides shorter than its curls.
+        const FINE = 0.0135, stride = len.div(22).max(0.03).toVar(), t = t0.add(stride.mul(jit)).toVar(), walk = float(0).toVar();
+        Loop(steps, () => {
+          If(t.greaterThan(t0.add(len)).or(T.lessThan(0.015)), () => { Break(); });
+          const p = o.add(d.mul(t)).toVar();
+          If(walk.lessThan(0.5), () => {
+            If(density(p, float(0)).greaterThan(0), () => { t.subAssign(stride.mul(0.85)); walk.assign(stride.div(FINE).add(2)); }).Else(() => { t.addAssign(stride); });
+          }).Else(() => {
+            const den = density(p, float(2)).toVar(); walk.subAssign(1);
+            If(den.greaterThan(0.004), () => {
+              walk.assign(max(walk, 4));
+              let od: N = float(0), ls = 0.016, at = 0;
+              for (let k = 0; k < 4; k++) { at += ls; od = od.add(density(p.add(U.sunDir.mul(at)), float(k < 1 ? 2 : k < 2 ? 1 : 0)).mul(ls)); ls *= 2.3; }
+              const h = clamp(p.length().sub(RV + BASE).div(TOP - BASE), 0, 1), k = 17;
+              // three octaves of attenuated scattering stand in for multiple scattering
+              const s1 = exp(od.mul(-k * 2.6)), s2 = exp(od.mul(-k)).mul(0.62), s3 = exp(od.mul(-k * 0.2)).mul(0.2);
+              const powder = float(1).sub(exp(den.mul(-5.5))).mul(0.5).add(0.5);
+              const lit = sunC.mul(W.storm.mul(-0.82).add(1)).mul(W.overcast.mul(-0.45).add(1)).mul(phase.mul(s1).add(float(1 / (4 * Math.PI)).mul(s2.add(s3).mul(2.1)))).mul(powder).mul(2.2);
+              const mlit = moon.mul(float(0.035).add(cm.pow(12).mul(0.5))).mul(exp(od.mul(-9)));
+              const a = mix(ambLow, amb, h.mul(0.75).add(0.25)).mul(h.pow(0.7).mul(0.72).add(0.2)).mul(mix(0.36, 1, exp(od.mul(-7)))).mul(U.night.mul(-0.45).add(1));
+              const sT = exp(den.mul(-FINE * 62)), add = T.mul(sT.oneMinus()).toVar();
+              const near = exp(dot(d, W.flashDir).oneMinus().mul(-14)).mul(1.6).add(0.12), bolt = vec3(0.68, 0.78, 1).mul(W.flash.mul(near).mul(den.mul(0.6).add(0.4)));
+              L.addAssign(lit.add(a.mul(W.storm.mul(h.oneMinus().mul(0.45).add(0.2)).oneMinus())).add(mlit.mul(W.overcast.mul(-0.85).add(1))).add(bolt).mul(add)); wsum.addAssign(add); tsum.addAssign(add.mul(t)); T.mulAssign(sT);
+            });
+            t.addAssign(FINE);
           });
-          If(T.lessThan(0.02), () => { Break(); });
         });
         // cirrus: thin, sheared ice streaks far above
-        const tc = shell(RV + 2.9), pc = o.add(d.mul(tc)), ax = normalize(vec3(0.6, 0.35, -0.7)), str = pc.sub(ax.mul(dot(pc, ax).mul(0.82))).toVar();
-        const c1 = noise3(str.mul(0.09).add(drift().mul(0.4))), c2 = noise3(str.mul(0.41).add(c1.xyz.mul(0.09)));
-        const c3 = noise3(str.mul(1.7).add(c2.xyz.mul(0.12)));
-        const ci = smoothstep(0.5, 0.95, c1.r.mul(0.5).add(c2.r.mul(0.42)).add(c3.r.mul(0.24))).mul(0.3).mul(T).mul(W.overcast.oneMinus());
+        const tc = shell(RV + 2.9), pc = o.add(d.mul(tc)), ax = AX, warp = noise3(pc.mul(0.05).add(0.4)), bent = pc.add(warp.xyz.sub(0.5).mul(0.7)), str = bent.sub(ax.mul(dot(bent, ax).mul(0.7))).toVar();
+        const c1 = noise3(pc.mul(0.045).add(drift().mul(0.4))), c2 = noise3(str.mul(0.3).add(c1.xyz.mul(0.12)));
+        const c3 = noise3(str.mul(1.15).add(c2.xyz.mul(0.2))), c4 = noise3(str.mul(4.1).add(c3.xyz.mul(0.16)));
+        const ci = smoothstep(0.42, 0.66, c1.r).mul(smoothstep(0.42, 0.86, c2.r.mul(0.5).add(c3.r.mul(0.34)).add(c4.r.mul(0.2)))).mul(0.42).mul(U.night.mul(-0.6).add(1)).mul(T).mul(W.overcast.oneMinus());
         L.addAssign(sunC.mul(phase.mul(0.9).add(0.05)).add(amb.mul(0.55)).mul(ci)); T.mulAssign(ci.oneMinus());
         tMean.assign(tsum.div(wsum));
         // aerial perspective toward the horizon
@@ -131,7 +143,7 @@ export class Clouds {
     if (this.a.width !== cw || this.a.height !== ch) { this.a.setSize(cw, ch); this.b.setSize(cw, ch); jump = true; }
     this.rotOnly.copy(camera.matrixWorldInverse).setPosition(0, 0, 0); this.curRotVP.multiplyMatrices(camera.projectionMatrix, this.rotOnly);
     this.invVP.value.copy(this.curRotVP).invert(); this.reset.value = jump ? 1 : 0;
-    this.hist.value = this.a.texture;
+    this.hist.value = this.a.texture; const i = this.tick++ % 16; this.jitter.value.set((((i * 0.7548777) % 1) - 0.5) / cw, (((i * 0.5698403) % 1) - 0.5) / ch);
     const prev = renderer.getRenderTarget(); renderer.setRenderTarget(this.b); this.quad.render(renderer); renderer.setRenderTarget(prev);
     [this.a, this.b] = [this.b, this.a]; this.node.value = this.a.texture;
     this.prevRotVP.value.copy(this.curRotVP); this.prevPos.value.copy(camera.position); this.prevDip.value = U.camDip.value;
