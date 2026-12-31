@@ -52,7 +52,7 @@ export class Soundscape {
   private readonly voices: Emitter[] = []; private readonly voiceFree = new Float64Array(VOICES); private readonly voiceLevel = new Float64Array(VOICES);
   private readonly bugs: Emitter[] = []; private readonly bugHush = new Float64Array(BUGS); private readonly bugMove = new Float64Array(BUGS); private readonly nearKeys = ['near0', 'near1', 'near2'];
   private readonly singers: Singer[] = [];
-  private gun!: AudioWorkletNode; private readonly hits: Emitter[] = []; private rail!: Emitter; private hitAt = 0; private fright = 0; private air0: GainNode | null = null;
+  private gun!: AudioWorkletNode; private readonly hits: Emitter[] = []; private rail!: Emitter; private hitAt = 0; private fright = 0;
   private master!: GainNode; private readonly solos: Record<string, number> = {};
   private muted = false; private ignitionOn: boolean | null = null; private fp = 1; private day = 1; private lift = 0; private lastBump = 1; private lastHit = 0; private readonly susp = [0, 0, 0, 0];
   private beeT = 0; private beeDur = 0; private beeWait = 9; private readonly beeA = new Float64Array(3); private readonly beeB = new Float64Array(3); private beeHz = 200;
@@ -98,14 +98,14 @@ export class Soundscape {
   /** Hands, cloth and steel of the rifle. */
   cue(name: string, strength = 1): void { if (this.status === 'running') this.gun.port.postMessage({ t: 'cue', n: name, a: strength }); }
   /** A shot by the listener. The house and the trees nearby answer it, rain swallows some of it, and everything that sings falls silent for a while. */
-  shot(aimed: boolean): void {
+  shot(): void {
     if (this.status !== 'running') return; const e = this.ear, near = (d: V3, k: number) => { const c = Math.min(1, d[0] * e.ux + d[1] * e.uy + d[2] * e.uz); return Math.exp(-Math.acos(c) * PLANET_RADIUS / k); }; let w = near(this.houseDir, 9) * 0.8; for (const t of this.trees) w += near(t.dir, 6) * 0.3;
-    this.gun.port.postMessage({ t: 'shot', near: Math.min(1, w), wet: this.rainNow, aimed: aimed ? 1 : 0 }); this.fright = 1; for (const b of this.singers) { b.left = 0; b.next = Math.max(b.next, 9 + this.rng.next() * 26); } for (let v = 0; v < VOICES; v++) this.voiceFree[v] = Math.min(this.voiceFree[v]!, this.context!.currentTime + 0.12);
+    this.gun.port.postMessage({ t: 'shot', near: Math.min(1, w), wet: this.rainNow }); this.fright = 1; for (const b of this.singers) { b.left = 0; b.next = Math.max(b.next, 9 + this.rng.next() * 26); } for (let v = 0; v < VOICES; v++) this.voiceFree[v] = Math.min(this.voiceFree[v]!, this.context!.currentTime + 0.12);
   }
-  private rainNow = 0; private sizeK = 0;
+  private rainNow = 0;
   /** Something is struck, breaks, rises or falls at a place in the world. */
   hit(kind: string, at: { x: number; y: number; z: number }, strength = 1, size = 0.15): void {
-    if (this.status !== 'running') return; const i = this.hitAt; this.hitAt = (i + 1) % this.hits.length; const em = this.hits[i]!; em.at(at.x, at.y, at.z); em.mix = MIX.range * this.solos.range!; em.place(this.ear, this.context!.currentTime); this.gun.port.postMessage({ t: 'hit', slot: i, k: kind, a: strength, s: size }); this.hitUntil[i] = this.context!.currentTime + 4; void this.sizeK;
+    if (this.status !== 'running') return; const i = this.hitAt; this.hitAt = (i + 1) % this.hits.length; const em = this.hits[i]!; em.at(at.x, at.y, at.z); em.mix = MIX.range * this.solos.range!; em.place(this.ear, this.context!.currentTime); this.gun.port.postMessage({ t: 'hit', slot: i, k: kind, a: strength, s: size }); this.hitUntil[i] = this.context!.currentTime + 4;
   }
   private readonly hitUntil = [0, 0, 0, 0];
   /** Trolleys on their rails: speed in m/s and where. */
@@ -137,7 +137,7 @@ export class Soundscape {
     const wind = ctx.createGain(), choir = ctx.createGain(); wind.gain.value = MIX.wind; choir.gain.value = MIX.choir; air.connect(wind, 0); fauna.connect(choir, 9); wind.connect(limiter); choir.connect(limiter);
     for (const [o, l, name] of [[0, 'rain', 'gRain'], [4, 'thunder', 'gThunder'], [5, 'self', 'gSelf']] as const) { const g = ctx.createGain(); g.gain.value = MIX[l]; wetn.connect(g, o); g.connect(limiter); if (o === 4) g.connect(wet); this.k[name] = new Knob(g.gain, 0.1, 1e-3); }
     this.hoodRain = mk(wetn, 1, { ref: 1.4, rolloff: 0.9, send: 0.05, air: 34, occ: 0.85 }); this.roofRain = mk(wetn, 2, { ref: 3, rolloff: 1.1, send: 0.12, air: 40, occ: 0.95 }); this.crownRain = mk(wetn, 3, { ref: 3, rolloff: 1.3, send: 0.1, air: 40, occ: 0.95 });
-    const gun = this.gun = node('lp-rifle', [2, 2, 1, 1, 1, 1, 1]), gh = ctx.createGain(), gs = ctx.createGain(); gh.gain.value = gs.gain.value = MIX.rifle; gun.connect(gh, 0); gun.connect(gs, 1); gh.connect(limiter); gs.connect(limiter); const send = ctx.createGain(); send.gain.value = 0.55; gs.connect(send); send.connect(wet); const hs = ctx.createGain(); hs.gain.value = 0.05; gh.connect(hs); hs.connect(wet); this.air0 = gs; this.k.gHand = new Knob(gh.gain, 0.05, 1e-3); this.k.gShot = new Knob(gs.gain, 0.05, 1e-3);
+    const gun = this.gun = node('lp-rifle', [2, 2, 1, 1, 1, 1, 1]), gh = ctx.createGain(), gs = ctx.createGain(); gh.gain.value = gs.gain.value = MIX.rifle; gun.connect(gh, 0); gun.connect(gs, 1); gh.connect(limiter); gs.connect(limiter); const send = ctx.createGain(); send.gain.value = 0.55; gs.connect(send); send.connect(wet); const hs = ctx.createGain(); hs.gain.value = 0.05; gh.connect(hs); hs.connect(wet); this.k.gHand = new Knob(gh.gain, 0.05, 1e-3); this.k.gShot = new Knob(gs.gain, 0.05, 1e-3);
     for (let i = 0; i < 4; i++) { const em = mk(gun, 2 + i, { hrtf: true, ref: 4, rolloff: 0.55, send: 0.4, air: 60, occ: 0.6 }); this.hits.push(em); } this.rail = mk(gun, 6, { ref: 2.5, rolloff: 1, send: 0.12, air: 40, occ: 0.8 }); this.k.rail = new Knob(gun.parameters.get('rail')!, 0.1, 0.01);
     this.k.wind = new Knob(wind.gain, 0.1, 1e-3); this.k.choir = new Knob(choir.gain, 0.4, 1e-3);
 

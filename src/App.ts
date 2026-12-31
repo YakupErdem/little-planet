@@ -173,7 +173,7 @@ export class App {
 
   /** What the rifle and the range do is heard here. */
   private wireRifle() {
-    const W = this.world, g = W.weapon, r = W.range, a = this.audio!; if (!g) return; g.onCue = (n, s) => a.cue(n, s); W.onShot = (s) => a.shot(s.aimed); if (W.shots) W.shots.onCase = (at, k) => { if (at.distanceTo(this.camera.position) < 6) a.cue('case', k); };
+    const W = this.world, g = W.weapon, r = W.range, a = this.audio!; if (!g) return; g.onCue = (n, s) => a.cue(n, s); W.onShot = () => a.shot(); if (W.shots) W.shots.onCase = (at, k) => { if (at.distanceTo(this.camera.position) < 6) a.cue('case', k); };
     W.onImpact = (at, what, target) => { if (target) return; a.hit(what === 'steel' ? 'stone' : what === 'wood' ? 'splinter' : what === 'cloth' || what === 'leaf' ? 'hay' : what, at, 0.55); };
     if (r) r.onSound = (k, at, stuff, s) => { if (k === 'ring') a.hit('ring', at, 1, s); else if (k === 'shatter') a.hit(stuff === 'glass' ? 'glass' : stuff === 'wood' ? 'thud' : 'clay', at, 1); else if (k === 'bits') a.hit(stuff === 'glass' ? 'bitsGlass' : stuff === 'wood' ? 'bitsWood' : 'bitsClay', at, s); else a.hit(k, at, s); };
   }

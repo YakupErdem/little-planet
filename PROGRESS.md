@@ -25,6 +25,15 @@ Terrain, sky, clouds, night, grass, mowing, clippings, mower, driver and arms, f
 
 M1 Pro, 1920x1080, Chrome, sync off, 3 s samples: High 61 driving dry, 61 on foot, 56 parked in a storm; Medium 76 and Low 117 in the storm. Safari's engine, High, with automatic resolution: 57 driving, 60 on foot, 52 in a storm.
 
+## Phase 3: the rifle and the range (tag `before-rifle` marks the state before)
+- `src/rifle/`: a fictional sporting rifle, modelled as distance fields, baked by `node src/rifle/bake.ts` to `public/baked/rifle.bin` (176k triangles). Engraving, walnut, wear and water are procedural. `clips.ts` holds the five inspections, draw, reload and bolt; `Weapon.ts` is the state machine and the body behind it; `solveGrips.ts` finds finger poses that touch the surface.
+- `src/range/`: Hollowmere Range, one skinned mesh of 115 bones, 25 targets, 5 games. Follow the trail behind the woodpile. Best scores live in local storage.
+- `src/rifle/ShotFx.ts`: flash, smoke, sparks, chips, cases. `src/audio/worklet/rifle.js`: all sounds of hands, steel, shots, echoes and targets.
+- `src/player/arms/live.ts`: muscles harden, veins rise, sleeves follow late.
+- Keys: 1 rifle, left button shoot, right button aim, R reload, G look it over (hold to turn it with the mouse), B lower, M games, Backspace rights the mower (was R).
+- A shot toward the cat is refused. Birds take fright and come back within a minute.
+- Tests: `tools/controls.mjs` (keys), `tools/games.mjs` (targets and games), `tools/poses.mjs`, `tools/rifle.mjs`, `tools/range.mjs` (pictures).
+
 ## Measured on an M1 Pro, 16 GB, 1920x1080, Chrome, mower driving
 | Preset | fps, display sync on | fps, sync off |
 |---|---|---|

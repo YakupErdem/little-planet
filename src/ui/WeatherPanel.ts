@@ -37,6 +37,7 @@ export class WeatherPanel {
   /** Follows the weather while nobody holds a slider. */
   refresh(force = false) {
     if (!this.open && !force) return; const w = this.app.weather;
+    { const d = this.app.world?.range?.difficulty ?? 1; this.rangeButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(d === i))); }
     this.presetButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(w.preset === PRESETS[i]))); this.solarButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(w.solar === SOLARS[i]))); for (const t of this.toggles) t.b.setAttribute('aria-pressed', String(t.get()));
     for (const s of this.sliders) if (!s.held) { const v = s.get(); s.input.value = String(v); this.paint(s, v); }
   }

@@ -84,7 +84,7 @@ export class Range {
       else if (d.kind === 'paper' && d.shape.k === 'box') { const S = d.shape.x * 2, ring = Math.hypot(x, y) / (0.47 * S), n = Math.max(0, 10 - Math.floor(ring * 10)), far = S > 0.62 ? 2 : S > 0.55 ? 1.5 : 1; pts = Math.round(n * far); text = n ? String(n) : 'edge'; fine = n >= 9; this.onSound('paper', at, 'paper', 1); }
       else if (d.kind === 'popup' || d.kind === 'moving') { l.up = false; l.v = 5.5; l.wait = (d.kind === 'moving' ? 2.2 : 2.6) + Math.random() * 2.5; l.still = false; if (this.mode === 'reaction' && playing) pts += Math.round(20 * clamp(1 - l.seen / 2.4, 0, 1)); this.onSound('thud', at, 'wood', 1); }
       else if (d.kind === 'breakable') { this.break(l, h.p, dir); this.onSound('shatter', at, d.stuff, 1); }
-      if (this.slowMotion && (d.points >= 30 || (fine && d.kind === 'paper' && d.shape.k === 'box' && d.shape.x > 0.32)) && playing === playing) { this.slowT = 0.55; }
+      if (this.slowMotion && (d.points >= 30 || (fine && d.kind === 'paper' && d.shape.k === 'box' && d.shape.x > 0.32))) { this.slowT = 0.55; }
     }
     const counts = !!l && (this.mode !== 'precision' || !playing || l.def.kind === 'paper') && (this.mode !== 'reaction' || !playing || l.def.kind === 'popup' || l.def.kind === 'moving') && pts > 0;
     if (counts) { this.hits++; this.combo++; if (this.mode === 'combo' && playing) { const k = Math.min(8, this.combo); pts *= k; if (k > 1) text = `${pts}  ×${k}`; } } else { this.combo = 0; if (this.here && playing) this.misses++; }

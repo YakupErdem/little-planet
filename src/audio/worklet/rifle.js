@@ -31,10 +31,10 @@ registerProcessor('lp-rifle', class extends AudioWorkletProcessor {
     super(); const r = this.r = new Rand((o.processorOptions?.seed ?? 1) + 991); this.hand = new Kit(r, 14, 8); this.air = new Kit(r, 22, 3); this.v = Array.from({ length: 4 }, () => new Kit(r, 10, 14)); this.th = 0; this.thA = 0; this.thF = 0; this.thK = decay(0.075); this.rl = new Svf(420, 2.2); this.r2 = new Svf(1650, 5); this.ph = 0; this.ra = 0;
     this.port.onmessage = (e) => { const m = e.data; if (m.t === 'cue') this.cue(m.n, m.a ?? 1); else if (m.t === 'shot') this.shot(m); else if (m.t === 'hit') this.hitAt(this.v[m.slot], m.k, m.a, m.s); };
   }
-  shot({ near = 0, wet = 0, aimed = 0 }) {
+  shot({ near = 0, wet = 0 }) {
     const r = this.r, A = this.air, j = () => 1 + 0.07 * r.g(); this.thA = 0.95 * j(); this.thF = 132 * j(); this.th = 0;
     A.noise(0, 0.0002, 0.0045, 5200 * j(), 2600, 0.6, 1.5, 0.5, 2, 0); A.noise(0.0008, 0.0006, 0.034, 3400 * j(), 420, 0.55, 1.9, 0.5, 1, 0); A.noise(0.004, 0.004, 0.11, 950 * j(), 170, 0.5, 1.15, 0.5, 1, 0.1); A.noise(0.012, 0.03, 0.42, 620, 120, 0.5, 0.36 * (1 - 0.35 * wet), 0.5, 1, 0.35);
-    this.hand.ring([740 * j(), 1690, 2930, 4480], [0.06, 0.045, 0.03, 0.02], [1, 0.7, 0.5, 0.3], 0.002, 0.09, 0.55); this.hand.noise(0.05, 0.02, 0.09, 1500, 900, 0.8, 0.05, 0.6, 0, 0.4); void aimed;
+    this.hand.ring([740 * j(), 1690, 2930, 4480], [0.06, 0.045, 0.03, 0.02], [1, 0.7, 0.5, 0.3], 0.002, 0.09, 0.55); this.hand.noise(0.05, 0.02, 0.09, 1500, 900, 0.8, 0.05, 0.6, 0, 0.4);
     // the meadow answers: the house wall and the trees first, then the far side of the hill, each time a little different
     const n = 3 + Math.round(near * 4); for (let i = 0; i < n; i++) { const t = 0.07 + r.u() * 0.2, k = (0.1 + 0.34 * near) * Math.exp(-t * 3.2); A.noise(t, 0.003 + r.u() * 0.006, 0.028 + 0.03 * r.u(), 2300 * Math.exp(-t * 3) * j(), 420, 0.6, k, 0.12 + 0.76 * r.u(), 1, 0.1); }
     for (let i = 0; i < 5; i++) { const t = 0.3 + i * 0.21 + 0.09 * r.g(); A.noise(Math.max(0.2, t), 0.035 + 0.02 * i, 0.16 + 0.07 * i, 680 - 80 * i, 130, 0.55, 0.23 * Math.exp(-i * 0.55) * (1 - 0.5 * wet), 0.2 + 0.6 * r.u(), 1, 0.25); }
