@@ -19,6 +19,9 @@ import type { KeyLight } from '../sky/KeyLight.ts';
 import type { Quality } from '../core/quality.ts';
 const { Fn, pass, mrt, output, velocity, uniform, uv, vec2, vec3, vec4, float, mix, smoothstep, dot, normalize, max, min, exp, clamp, rtt, Loop, If, fract, floor, interleavedGradientNoise, screenCoordinate, screenSize, texture, getViewPosition, luminance, agxToneMapping, length, select, cameraProjectionMatrixInverse } = TSL;
 
+/** Four bilinear taps round a texel: the footprint over which the dither of a small pass averages out. */
+const tent = (t: N, p: N, r: number): N => { const o = vec2(r).div(vec2(t.size(0))); return t.sample(p.add(o)).r.add(t.sample(p.sub(o)).r).add(t.sample(p.add(o.mul(vec2(1, -1)))).r).add(t.sample(p.add(o.mul(vec2(-1, 1)))).r).mul(0.25); };
+
 export class Pipeline {
   readonly pipeline: THREE.RenderPipeline;
   private scenePass: N; private composite: N; private aoPass: N = null; private sssPass: N = null; private haze: N = null; private bloomPass: N;
@@ -55,15 +58,18 @@ export class Pipeline {
       const lum = luminance(c.rgb);
       if (q.ao) {
         this.aoPass = ao(depth, null as N, camera); this.aoPass.resolutionScale = 0.5; this.aoPass.useTemporalFiltering = true; this.aoPass.radius.value = 0.3; this.aoPass.thickness.value = 0.35; this.aoPass.samples.value = q.name === 'cinematic' ? 16 : 8; this.aoPass.scale.value = 1.15;
-        const a = this.aoPass.getTextureNode().sample(uv()).r;
+        const a = tent(this.aoPass.getTextureNode(), uv(), 1);
         // occlusion belongs to ambient light: brightly sunlit pixels keep most of their energy
         const amb = luminance(ambientAt(wp, up)).div(Math.PI).mul(0.16), k = clamp(amb.div(max(lum, 1e-5)), 0.35, 1);
         c.rgb.mulAssign(select(sky, 1, mix(1, a, k)));
       }
       if (q.contact) {
         this.sssPass = sss(depth, camera, key.light); this.sssPass.maxDistance.value = 0.11; this.sssPass.thickness.value = 0.02; this.sssPass.quality.value = 0.45; this.sssPass.useTemporalFiltering = true; this.sssPass.resolutionScale = 1;
-        const s = this.sssPass.getTextureNode().sample(uv()).r;
-        const sunny = smoothstep(-0.05, 0.12, dot(up, mix(U.sunDir, U.moonDir, U.keyIsMoon))).mul(0.62);
+        const s = tent(this.sssPass.getTextureNode(), uv(), 0.75);
+        // it takes away direct light only: what lies in shadow, or edge-on to the sun, has little of it to lose
+        const L = mix(U.sunDir, U.moonDir, U.keyIsMoon), n = normalize(TSL.cross(wp.dFdx(), wp.dFdy())).toVar(); n.mulAssign(TSL.sign(dot(n, U.camPos.sub(wp))));
+        const direct = mix(luminance(sunColorAt(wp)).mul(W.sunAtt), U.moonE.mul(0.77), U.keyIsMoon).mul(dot(n, L).max(0)).toVar(), share = direct.div(direct.add(luminance(ambientAt(wp, n))).add(1e-5));
+        const sunny = share.mul(0.92).mul(select(sky, 0, key.sampleFar(wp)));
         c.rgb.mulAssign(select(sky, 1, mix(1, s, sunny)));
       }
       c.rgb.assign(shadePuddles(c.rgb, wp, sky, (p) => worldAt(p, depth.sample(p).r), (p) => depth.sample(p).r.greaterThanEqual(0.99999), (p) => color.sample(p).rgb, (p) => key.sampleFar(p), q.name === 'low' ? 7 : 13));

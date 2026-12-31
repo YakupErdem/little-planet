@@ -315,8 +315,11 @@ class TAAUNode extends Node {
 		// output resolution.
 
 		const haltonOffset = _haltonOffsets[ this._jitterIndex ];
-		const jitterX = ( haltonOffset[ 0 ] - 0.5 );
-		const jitterY = ( haltonOffset[ 1 ] - 0.5 );
+		// Whole-pixel steps on top move the picture across the 2x2 quads in which screen derivatives are taken,
+		// so the blocks they leave in procedural relief average out as well.
+		const i = this._jitterIndex;
+		const jitterX = ( haltonOffset[ 0 ] - 0.5 ) + ( ( i >> 1 ^ i >> 3 ) & 1 );
+		const jitterY = ( haltonOffset[ 1 ] - 0.5 ) + ( ( i ^ i >> 2 ) & 1 );
 
 		this._jitterOffset.value.set( jitterX, jitterY );
 

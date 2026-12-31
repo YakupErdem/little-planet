@@ -123,5 +123,7 @@ export const bumpNormal = /*@__PURE__*/ Fn(([h]: N) => {
   const px = positionView.dFdx(), py = positionView.dFdy(), n = normalView;
   const r1 = cross(py, n), r2 = cross(n, px), det = dot(px, r1).mul(TSL.faceDirection);
   const g = sign(det).mul(h.dFdx().mul(r1).add(h.dFdy().mul(r2)));
-  return normalize(abs(det).mul(n).sub(g));
+  // slopes steeper than a pixel can show turn into blocks: roll them off
+  const s = g.length().div(max(abs(det), 1e-12));
+  return normalize(abs(det).mul(n).sub(g.div(s.mul(s).mul(0.35).add(1).sqrt())));
 });

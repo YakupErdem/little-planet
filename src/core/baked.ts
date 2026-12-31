@@ -34,7 +34,7 @@ const tex3 = (b: ArrayBuffer, w: number, h: number, d: number) => {
 export async function loadBaked(): Promise<Baked> {
   if (baked.noise3) return baked;
   const [noise, ray, mie, trans, irr, a, b, pd] = await Promise.all(['noise3', 'skyRay', 'skyMie', 'trans', 'irr', 'surfA', 'surfB', 'pond'].map(bin));
-  const n = new THREE.Data3DTexture(new Uint8Array(noise!), 64, 64, 64); n.format = THREE.RGBAFormat;
+  const n = new THREE.Data3DTexture(new Uint16Array(noise!), 128, 128, 128); n.format = THREE.RGBAFormat; n.type = THREE.HalfFloatType;
   baked.noise3 = setup(n, THREE.RepeatWrapping);
   baked.skyRay = tex3(ray!, SKY_DIM.az, SKY_DIM.view, SKY_DIM.sun);
   baked.skyMie = tex3(mie!, SKY_DIM.az, SKY_DIM.view, SKY_DIM.sun);

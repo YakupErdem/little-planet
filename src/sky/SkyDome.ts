@@ -25,9 +25,10 @@ export function createSkyDome(clouds: Clouds): THREE.Mesh {
       const side = smoothstep(0.5, 0.95, toSun), pale = exp(hh.mul(-3.4)).mul(side), warm = exp(hh.mul(hh).mul(-34)).mul(side), tone = mix(mix(vec3(0.38, 0.7, 1.85), vec3(0.62, 0.93, 1.32), pale), vec3(1.5, 0.87, 0.55), warm); sky.assign(mix(sky, vec3(lum).mul(tone).mul(mix(1, 0.42, smoothstep(0.62, 0.98, toSun))), k.mul(0.95))); sky.addAssign(vec3(0.13, 0.25, 0.6).mul(exp(hh.mul(-1.1)).mul(0.7).add(0.3)).mul(side.mul(0.6).add(0.4)).mul(W.dusk.mul(0.05)));
     });
     // stars: hashed cells on a sphere of directions, magnitude distribution skewed to faint
-    const star = (scale: number, thr: number) => { const q = d.mul(scale), c = floor(q), r = hash31(c), f = fract(q).sub(r.mul(0.6).add(0.2)), g = exp(dot(f, f).mul(-scale * 4.2)); const mag = smoothstep(thr, 1, r.z).pow(3); return mix(vec3(1, 0.82, 0.66), vec3(0.72, 0.84, 1), r.x).mul(g.mul(mag)).mul(sin(U.time.mul(r.y.mul(5).add(2)).add(r.x.mul(40))).mul(0.18).add(0.9)); };
+    const star = (scale: number, thr: number) => { const q = d.mul(scale), c = floor(q), r = hash31(c), f = fract(q).sub(r.mul(0.6).add(0.2)), g = exp(dot(f, f).mul(-1.05e6 / (scale * scale))); const mag = smoothstep(thr, 1, r.z).pow(5).mul(1.6).add(smoothstep(thr, 1, r.z).mul(0.05)); return mix(vec3(1, 0.82, 0.66), vec3(0.72, 0.84, 1), r.x).mul(g.mul(mag)).mul(sin(U.time.mul(r.y.mul(5).add(2)).add(r.x.mul(40))).mul(0.18).add(0.9)); };
     const horizonK = smoothstep(-0.28, 0.35, dot(d, U.camUp)), ax = normalize(vec3(0.5, 0.42, -0.76)), band = exp(dot(d, ax).pow(2).mul(-26)), mw = noise3(d.mul(0.9)).r.mul(noise3(d.mul(2.3)).a.mul(0.8).add(0.5));
-    sky.addAssign(star(120, 0.8).mul(2.6).add(star(230, 0.68).mul(1.6)).add(vec3(0.5, 0.56, 0.72).mul(band.mul(smoothstep(0.18, 0.55, mw)).mul(0.03))).mul(nightK.mul(horizonK)).mul(0.5));
+    const cl = clouds.node.sample(screenUV).level(0).a; // even thin cloud puts out the faint ones
+    sky.addAssign(star(110, 0.78).mul(0.05).add(star(170, 0.6).mul(0.03)).mul(cl.pow(5)).add(vec3(0.5, 0.56, 0.72).mul(band.mul(smoothstep(0.18, 0.55, mw)).mul(0.03))).mul(nightK.mul(horizonK)).mul(0.5));
     // sun disc with limb darkening; 0.53 degrees across
     const cs = dot(d, U.sunDir), r = sqrt(max(float(1).sub(cs.mul(cs)), 0)).div(0.0052), disc = smoothstep(1.05, 0.95, r).mul(cs.greaterThan(0)), limb = float(1).sub(float(0.55).mul(float(1).sub(sqrt(max(float(1).sub(r.mul(r)), 0)))));
     const sunC = sunColorAt(U.camPos).mul(W.sunAtt.mul(W.sunAtt)); // a closed deck hides the disc

@@ -19,7 +19,7 @@ export function illuminanceAt(p: THREE.Vector3): number {
   return U.sunE.value * (direct * (0.12 + 0.88 * Math.max(0, Math.sin(e))) * W.sunAtt.value + amb * W.ambient.value) + U.moonE.value * 0.35 * THREE.MathUtils.smoothstep(-e, 0.1, 0.8);
 }
 /** Eye-like partial adaptation: night stays darker than day, but legible. */
-export const exposureFor = (p: THREE.Vector3) => 3.1 / Math.pow(illuminanceAt(p) + 0.02, 0.76) * gloom(p);
+export const exposureFor = (p: THREE.Vector3) => 3.1 * (1 + 0.2 * dayAt(p)) / Math.pow(illuminanceAt(p) + 0.02, 0.76) * gloom(p);
 /** The eye does not make up for a storm: under heavy cloud the day stays dark, so that lightning has something to light. */
 const dayAt = (p: THREE.Vector3) => THREE.MathUtils.smoothstep(sunElevationAt(p), -0.6, 0.2);
 const gloom = (p: THREE.Vector3) => 1 - (0.56 * (W.storm.value as number) + 0.08 * (W.overcast.value as number)) * (1 - (U.night.value as number)) * dayAt(p);
