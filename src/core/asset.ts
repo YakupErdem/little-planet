@@ -24,7 +24,7 @@ export interface Asset {
   /** Anything the integrator or audio needs, e.g. named anchors. */
   anchors?: Record<string, THREE.Object3D>;
 }
-export interface WorldCollider { a: V3; b: V3; r: number }
+export interface WorldCollider { a: V3; b: V3; r: number; /** stops legs, but one can hold something over it */ low?: boolean }
 
 /** World matrix for an object standing on the planet at `dir`, `radius` from the centre. */
 export function placeOnPlanet(o: THREE.Object3D, frame: { up: V3; right: V3; back: V3 }, radius: number) {

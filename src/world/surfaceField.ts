@@ -6,7 +6,7 @@
 import { PLANET_RADIUS as R } from '../core/constants.ts';
 import { angleBetween, cross, dot, norm, type V3 } from '../core/sphere.ts';
 import { clamp, fbm, perlin, ridged, smoothstep, worley } from '../core/noise.ts';
-import { CLEARINGS, PADS, PATHS, SITES } from './layout.ts';
+import { rangeXY, CLEARINGS, PADS, PATHS, SITES } from './layout.ts';
 
 /** Distance in metres from a unit direction to a polyline on the sphere, plus arc parameter. */
 export function distToPath(d: V3, path: readonly V3[]): { dist: number; t: number; side: number } {
@@ -52,14 +52,16 @@ export function ecology(d: V3, eroded: number, flow: number, slope: number): Eco
       h += (flat - h) * (1 - smoothstep(p.inner, p.outer, dist));
     }
   }
-  const lane = distToPath(d, PATHS.lane), foot = distToPath(d, PATHS.footpath), trod = distToPath(d, PATHS.trodden);
+  const lane = distToPath(d, PATHS.lane), foot = distToPath(d, PATHS.footpath), trod = distToPath(d, PATHS.trodden), trail = distToPath(d, PATHS.trail);
   const wob = 0.07 * perlin(x * 40, y * 40, z * 40) + 0.12 * perlin(x * 13, y * 13, z * 13 + 4);
   // two ruts 0.95 m apart with a grassy crown
   const laneFade = smoothstep(0, 2.5, lane.t) * (0.55 + 0.45 * smoothstep(-0.25, 0.35, perlin(x * 6, y * 6 + 2, z * 6)));
   const rut = Math.exp(-(((Math.abs(lane.dist + wob * 0.6) - 0.47) / 0.14) ** 2)) * laneFade;
   const footM = 1 - smoothstep(0.32, 0.62, foot.dist + wob);
   const trodM = 1 - smoothstep(0.12, 0.42, trod.dist + wob);
-  h -= rut * 0.045 + footM * 0.03 + trodM * 0.025;
+  // the trail is only there where people still step, and people stopped coming years ago
+  const trailM = (1 - smoothstep(0.1, 0.36, trail.dist + wob)) * (0.45 + 0.55 * smoothstep(-0.3, 0.2, perlin(x * 9, y * 9 + 6, z * 9)));
+  h -= trailM * 0.018 + rut * 0.045 + footM * 0.03 + trodM * 0.025;
 
   const patch = fbm(x * 5 + 11, y * 5, z * 5, 4), fine = fbm(x * 19, y * 19 + 5, z * 19, 3), micro = perlin(x * 70, y * 70, z * 70);
   const moisture = clamp(0.52 + flow * 0.5 - eroded * 0.55 + 0.35 * patch - slope * 0.35);
@@ -77,7 +79,10 @@ export function ecology(d: V3, eroded: number, flow: number, slope: number): Eco
   }
   const g = angleBetween(d, SITES.garden.dir) * R;
   const gardenM = 1 - smoothstep(1.35, 1.65, g + wob * 0.6);
-  const path = Math.max(rut * 0.95, footM, trodM * 0.85);
+  // the range is mown now and then: short between the targets, a trodden line up the middle
+  const [rx, rs] = rangeXY(d), edge = 0.5 * fbm(x * 21, y * 21, z * 21 + 3, 2), mown = (1 - smoothstep(3.1, 4.1, Math.abs(rx - 0.2) + edge)) * smoothstep(-2.6, -1.6, rs + edge) * (1 - smoothstep(14.6, 15.8, rs + edge)), aisle = (1 - smoothstep(0.12, 0.4, Math.abs(rx + 0.55 + 0.35 * Math.sin(rs * 0.6)) + wob)) * smoothstep(0, 0.8, rs) * (1 - smoothstep(12.4, 13.6, rs)) * 0.7;
+  grass *= 1 - 0.55 * mown;
+  const path = Math.max(rut * 0.95, footM, trodM * 0.85, trailM * 0.8, aisle * mown);
   density *= (1 - 0.94 * path) * (1 - gardenM);
   grass *= 1 - 0.55 * Math.max(path, gardenM);
   // mown-ish yard close to the house, tall uncut meadow further out

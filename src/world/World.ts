@@ -16,6 +16,11 @@ import type { MowerState } from '../vehicle/spec.ts';
 import type { BodyPose } from '../player/pose.ts';
 import { Walker, type WalkInput } from '../player/walk/Walker.ts';
 import type { Weapon } from '../rifle/Weapon.ts';
+import type { Range } from '../range/Range.ts';
+import type { Stuff } from '../range/build.ts';
+import { ShotFx } from '../rifle/ShotFx.ts';
+import type { Shot } from '../rifle/Weapon.ts';
+import { pondDepthAt } from '../core/baked.ts';
 import { Clippings } from '../grass/Clippings.ts';
 import { gustAt } from '../core/wind.ts';
 import { TSL, type N } from '../core/tsl.ts';
@@ -71,6 +76,8 @@ export class World {
     const path = await make<THREE.Object3D>('Laying the footpath', yard, 'createFootpath', PATHS.footpath, 3); if (path) this.add({ object: path });
     for (const [i, f] of [PATHS.fenceWest, PATHS.fenceWest2, PATHS.fenceNight].entries()) { const o = await make<THREE.Object3D & { colliders: WorldCollider[] }>('Mending the fence', yard, 'createFence', f, i + 2); if (o) { this.add({ object: o }); this.colliders.push(...o.colliders); } }
 
+    try { progress('Putting up the targets', 0.6); await breathe(); const { Range } = await import('../range/Range.ts'), g = this.range = new Range(); this.add({ object: g.object }); this.colliders.push(...g.parts.colliders); } catch (e) { console.error('world: range', e); }
+
     const perches: V3[] = [];
     for (const [name, args, site] of [['createOak', [], SITES.oak], ['createAppleTree', [], SITES.apple], ['createBirch', [1], SITES.birchA], ['createBirch', [2], SITES.birchB], ['createBirch', [3], SITES.birchC], ['createPine', [1], SITES.pineA], ['createPine', [2], SITES.pineB], ['createPine', [3], SITES.pineC], ['createDeadTree', [], SITES.deadTree], ['createShrub', ['hawthorn', 1], SITES.thornA], ['createShrub', ['hawthorn', 2], SITES.thornB]] as const) {
       const a = await make<Asset>(name === 'createOak' ? 'Growing the old oak' : 'Growing trees', trees, name, ...args); if (!a) continue; this.stand(a, site, 0.35, -0.03); this.trees.push(a);
@@ -84,11 +91,28 @@ export class World {
     for (const [name, args] of [['createButterflies', [14, [at(41, 11), at(36, -28), at(55, 30), at(24, 40), at(18, -55)]]], ['createBees', [[at(41, 13), at(47, 62), at(32, -34)]]], ['createBirds', [perches]], ['createPollen', []], ['createFireflies', []]] as const) {
       const a = await make<Asset>('Waking the bees', life, name, ...args); if (a) { this.scene.add(a.object); this.free.push(a); }
     }
-    try { progress('Oiling the rifle', 1); await breathe(); const { createRifle } = await import('../rifle/index.ts'), { Weapon } = await import('../rifle/Weapon.ts'); this.weapon = new Weapon(await createRifle(), this.walker); this.weapon.colliders = this.colliders; this.weapon.rifle.object.visible = false; this.figure.add(this.weapon.rifle.object); } catch (e) { console.error('world: rifle', e); }
+    try { progress('Oiling the rifle', 1); await breathe(); const { createRifle } = await import('../rifle/index.ts'), { Weapon } = await import('../rifle/Weapon.ts'); this.weapon = new Weapon(await createRifle(), this.walker); this.weapon.colliders = this.colliders; this.weapon.rifle.object.visible = false; this.figure.add(this.weapon.rifle.object); const s = this.shots = new ShotFx(this.weapon.rifle.hard); for (const c of s.cases) this.scene.add(c); this.weapon.onShot = (x) => this.shoot(x); this.weapon.onEject = (p, v, q) => s.eject(p, v, q); this.weapon.guard = (p, d) => this.creatureAhead(p, d); this.cat = cat?.object.getWorldPosition(new THREE.Vector3()) ?? null; } catch (e) { console.error('world: rifle', e); }
     if (missing.length) console.info('world: not available yet:', [...new Set(missing)].join(', ')); progress('', 1);
   }
 
-  weapon: Weapon | null = null;
+  weapon: Weapon | null = null; range: Range | null = null; shots: ShotFx | null = null; private cat: THREE.Vector3 | null = null; private ray = new THREE.Raycaster(); private gp = new THREE.Vector3(); private gn = new THREE.Vector3();
+  /** A shot went off; what it met, how far away, and which thing it was. */
+  onShot: (s: Shot) => void = () => {}; onImpact: (at: THREE.Vector3, what: Stuff, target: boolean) => void = () => {};
+  /** Nobody shoots toward the cat. */
+  private creatureAhead(p: THREE.Vector3, d: THREE.Vector3) { const c = this.cat; if (!c) return false; const v = this.gp.copy(c).sub(p), t = v.dot(d); return t > 0 && t < 40 && v.addScaledVector(d, -t).length() < 0.55 + t * 0.03; }
+  /** Finds what stands in the way: a target, the ground, or anything that was built or has grown here. Leaves and living things are not asked. */
+  private shoot(s: Shot) {
+    const range = this.range, o = s.from, d = s.dir; this.shots?.muzzle(s.muzzle, d, this.walker.vel); this.onShot(s); const h = range?.cast(o, d) ?? null; let t = h?.t ?? 60, what: Stuff | null = h?.stuff ?? null, ours = !!h, fixed = true; const p = this.gp, n = this.gn;
+    const deep = (k: number) => { p.copy(o).addScaledVector(d, k); const l = p.length(), g = R + terrainHeight(p.x / l, p.y / l, p.z / l), w = pondDepthAt(p.x / l, p.y / l, p.z / l, W.puddle.value as number); return g + Math.max(0, w) - l; };
+    for (let k = 0.2; k < t; k += 0.2) if (deep(k) > 0) { let a = k - 0.2, b = k; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (deep(m) > 0) b = m; else a = m; } t = b; ours = false; deep(b); const l = p.length(); what = pondDepthAt(p.x / l, p.y / l, p.z / l, W.puddle.value as number) > 0.004 ? 'water' : 'soil'; n.copy(p).normalize(); break; }
+    this.ray.set(o, d); this.ray.near = 0.3;
+    for (const q of this.placed) {
+      if (q.hidden || q.asset.object === range?.object || (this.cat && q.c.distanceTo(this.cat) < 0.3)) continue; const v = p.copy(q.c).sub(o), a = v.dot(d); if (a < -q.r || a - q.r > t || v.addScaledVector(d, -a).length() > q.r) continue;
+      for (const m of q.meshes as THREE.Mesh[]) { const mt = m.material as THREE.Material & { translucencyNode?: unknown }; if (!m.visible || (m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh || (m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh || Array.isArray(mt) || mt.transparent || mt.translucencyNode !== undefined || !m.geometry.attributes.position) continue; this.ray.far = t; const x = this.ray.intersectObject(m, false)[0]; if (x && x.distance < t) { t = x.distance; ours = false; what = /metal|steel|tin/.test(mt.name) ? 'steel' : /rock|stone|plaster|brick|roof/.test(mt.name) ? 'stone' : 'wood'; if (x.face) n.copy(x.face.normal).transformDirection(m.matrixWorld); if (n.dot(d) > 0) n.negate(); fixed = q.asset.object !== this.mower?.object; } }
+    }
+    if (what) { p.copy(o).addScaledVector(d, t); if (ours && h) { p.copy(h.p); n.copy(h.n); } this.shots?.impact(p, n, d, what); if (!ours && fixed) range?.mark(what, 0, p, n); this.onImpact(p, what, ours && h!.target >= 0); }
+    range?.shot(ours ? h : null, d);
+  }
   private house: Asset | null = null; private trees: Asset[] = []; private none = new THREE.Matrix4();
   get hullMatrix() { return (this.mower?.anchors?.chassis ?? this.mower?.object)?.matrixWorld ?? this.none; }
   /** Teaches every material on the planet to get wet, and tells the rain where drops burst and drip. */
@@ -141,13 +165,15 @@ export class World {
       if (!hidden) o.asset.update?.(f);
     }
     for (const a of this.free) a.update?.(f);
+    this.range?.update(sim, this.player, this.walker.onFoot);
     this.lights(dt, cp, f.night);
   }
   private lights(dt: number, cp: THREE.Vector3, night: number) {
     const p = this.p, on = p.state.headlights ? 1 : 0; this.beamK += (on - this.beamK) * (1 - Math.exp(-dt * 11)); U.headlight.value = this.beamK;
     this.beam.intensity = 3.4 * this.beamK; this.beam.position.copy(p.pos).addScaledVector(p.up, 0.62).addScaledVector(p.fwd, 1.02); this.beam.target.position.copy(p.pos).addScaledVector(p.fwd, 5.2).addScaledVector(p.up, -0.75); this.beam.target.updateMatrixWorld(); this.beam.updateMatrixWorld();
     let best = 1e9; for (const l of this.lamps) { const d = l.distanceTo(cp); if (d < best) { best = d; this.lamp.position.copy(l); } }
-    const flick = 0.94 + 0.06 * Math.sin(U.time.value * 7.3) * Math.sin(U.time.value * 11.9 + 1); this.lamp.intensity = night * 0.75 * flick * THREE.MathUtils.smoothstep(16 - best, 0, 5); this.lamp.updateMatrixWorld();
+    const flick = 0.94 + 0.06 * Math.sin(U.time.value * 7.3) * Math.sin(U.time.value * 11.9 + 1); this.lamp.intensity = night * 0.75 * flick * THREE.MathUtils.smoothstep(16 - best, 0, 5);
+    const f = this.shots?.flash ?? 0; if (f > 0) { this.lamp.position.copy(this.shots!.at); this.lamp.intensity = Math.max(this.lamp.intensity, f * f * this.shots!.power * 2.6); } this.lamp.updateMatrixWorld();
   }
   /** The eye closes a little when lamps are in play. */
   exposureBias(_c: THREE.PerspectiveCamera) { return 1 - 0.28 * this.beamK * U.night.value; }

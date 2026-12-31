@@ -12,6 +12,7 @@ import { gustAt } from '../core/wind.ts';
 import { Rng } from '../core/rng.ts';
 import { openSky } from './wetness.ts';
 import type { Strike } from './WeatherManager.ts';
+import type { ShotFx } from '../rifle/ShotFx.ts';
 const { Fn, attribute, vec2, vec3, vec4, float, fract, floor, mix, smoothstep, clamp, max, min, abs, dot, cross, normalize, length, exp, sin, cos, select, step, varyingProperty, uniform, positionGeometry, texture, ivec2, int, screenUV, fwidth } = TSL;
 
 const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2]); return g; };
@@ -36,10 +37,12 @@ export class Fx {
   private n: FxCounts; private rng = new Rng(5); private last = new THREE.Vector3(); private v = new THREE.Vector3(); private a = new THREE.Vector3(); private leaf = 0;
   private drips: THREE.InstancedBufferAttribute; private hull = new THREE.DataTexture(new Float32Array(256 * 4), 256, 1, THREE.RGBAFormat, THREE.FloatType); private boltPos!: THREE.BufferAttribute; private boltNext!: THREE.BufferAttribute; private boltInfo!: THREE.BufferAttribute; private boltAge = 99; private boltPower = 0;
 
+  /** smoke and sparks of the rifle, drawn in this layer too */ shot: ShotFx | null = null;
   constructor(n: FxCounts) { this.n = n; this.sprayN = n.spray; this.scene.name = 'fx'; this.drips = null as never; this.hull.needsUpdate = true; }
 
   /** Called by the frame graph once the depth of the scene exists. `dist(uv)`: metres from the eye to the scene. */
   attach(dist: (uv: N) => N) {
+    this.shot?.attach(this.scene, dist, this.meshes);
     /** 1 in front of the scene, easing to 0 over `soft` metres behind it. */
     const clear = (p: N, soft = 0.03): N => { const d = length(p.sub(U.camPos)); return smoothstep(float(soft).negate(), 0, dist(screenUV).sub(d)); };
     const mk = (name: string, g: THREE.BufferGeometry, o: THREE.MeshBasicMaterialParameters = {}) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true, fog: false, ...o }); m.name = `fx-${name}`; const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.name = name; mesh.visible = false; this.meshes[name] = mesh; this.scene.add(mesh); return m as N; };
@@ -171,6 +174,7 @@ export class Fx {
     const want = THREE.MathUtils.smoothstep(wind, 1.25, 1.85); this.leaf += (want - this.leaf) * (1 - Math.exp(-dt * 0.4)); this.leafK.value = this.leaf;
     this.boltAge += dt; this.boltT.value = this.boltAge; const f = W.flash.value as number; this.boltK.value = this.boltAge < 0.9 && (W.storm.value as number) > 0.25 ? (reduced ? 0.25 : 1) * Math.min(3, f * 5 / Math.max(0.12, this.boltPower)) * 0.9 / Math.max(1e-3, exposure) : 0; this.boltAt.value.copy(cam);
     M.rain!.visible = rain > 0.004 || (W.drip.value as number) > 0.01; M.splash!.visible = rain > 0.004; M.leaves!.visible = this.leaf > 0.01; M.bolt!.visible = this.boltK.value > 0.001; M.spray!.visible = t - this.lastSpray < 2;
+    this.shot?.update(dt, cam, exposure);
     if (this.hi >= 0) { for (const x of [this.sA, this.sV]) { x.clearUpdateRanges(); x.addUpdateRange(this.lo * 4, (this.hi - this.lo + 1) * 4); x.needsUpdate = true; } (M.spray!.geometry as THREE.InstancedBufferGeometry).instanceCount = this.used; this.lo = 1e9; this.hi = -1; }
   }
   get active() { return Object.values(this.meshes).some((m) => m.visible); }

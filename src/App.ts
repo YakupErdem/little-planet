@@ -68,7 +68,7 @@ export class App {
     progress('Shaping hills', 0.12); await breathe(); this.scene.add(createTerrain(this.cut));
     progress('Sowing grass', 0.2); await breathe(); this.grass = new GrassSystem(this.cut, q); this.scene.add(this.grass.group);
     this.world = new World(this.scene, this.cut, q, this.physics); await this.world.build((l, k) => progress(l, 0.25 + k * 0.5));
-    this.fx = new Fx(q); this.wade = new Wade(this.fx); this.world.dressWeather(this.fx); this.weather.onStrike = (s) => { this.fx.strike(s, this.camera.position); this.audio?.thunder(s); };
+    this.fx = new Fx(q); this.fx.shot = this.world.shots; this.wade = new Wade(this.fx); this.world.dressWeather(this.fx); this.weather.onStrike = (s) => { this.fx.strike(s, this.camera.position); this.audio?.thunder(s); };
     const trees = [SITES.apple, SITES.birchA, SITES.birchB, SITES.birchC, SITES.pineA, SITES.pineB, SITES.pineC, SITES.deadTree].map((x) => x.dir), p = this.physics;
     this.audio = new Soundscape({ oak: SITES.oak.dir, house: SITES.house.dir, trees, clothesline: SITES.clothesline.dir }); p.onBump = (k) => this.audio?.bump(k);
     this.af = { state: p.state, dt: 0, time: 0, listenerPos: this.camera.position, listenerForward: this.aDir, listenerUp: U.camUp.value, mowerPos: p.pos, mowerFwd: p.fwd, mowerUp: p.up, sunElevation: 0, gust: 0, cutting: 0, surface: { gravel: 0, soil: 0 }, firstPerson: true, sky: { rain: 0, puddle: 0, leaf: 0, drip: 0, calm: 1, spray: 0 }, self: { exertion: 0, flow: 0 } };
@@ -119,8 +119,8 @@ export class App {
   frame(dt: number) { this.tick(dt, false); this.renderer.info.reset(); this.clouds.update(this.renderer, this.camera, this.renderer.domElement.width, this.renderer.domElement.height, this.rig.cut); this.pipe.render(this.camera); this.input.endFrame(); }
 
   private tick(dt: number, warm: boolean) {
-    const p = this.physics, i = this.input, s = p.state, photo = this.rig.photo, d = this.drive, sim = photo || this.paused ? 0 : dt;
-    U.dt.value = photo ? dt * 0.12 : dt; U.time.value += U.dt.value; U.frame.value = (U.frame.value + 1) % 4096;
+    const p = this.physics, i = this.input, s = p.state, photo = this.rig.photo, d = this.drive, slow = this.world.range?.slow ?? 1, sim = photo || this.paused ? 0 : dt * slow;
+    U.dt.value = photo ? dt * 0.12 : dt * slow; U.time.value += U.dt.value; U.frame.value = (U.frame.value + 1) % 4096;
     this.weather.update(photo ? dt * 0.12 : dt, this.camera.position);
     const live = !this.attract && !photo && i.enabled;
     d.throttle = live ? i.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) : 0; d.steer = live ? i.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) : 0; d.brake = live ? i.key('Space') : this.attract; d.boost = live && i.key('ShiftLeft', 'ShiftRight');
@@ -174,6 +174,8 @@ export class App {
   readonly debug = {
     /** On foot at a place, rifle in hand. */
     arm: async (elev: number, az: number, heading: number) => { this.debug.teleport(elev, az, heading); this.rig.set({ mode: 'first', yaw: 0, pitch: -8 }); await this.debug.step(4); this.mount(); await this.debug.step(190); this.world.walker.lookPitch = -0.06; this.world.weapon!.drawIt(); await this.debug.step(110); },
+    /** Points the eyes at a place. */
+    aimAt: (p: THREE.Vector3) => { const w = this.world.walker, d = p.clone().sub(w.eye).normalize(); w.lookYaw = w.angleOf(d); w.lookPitch = Math.asin(THREE.MathUtils.clamp(d.dot(w.up), -1, 1)); },
     freeze: (on: boolean) => { this.fixedDt = on ? -1 : 0; this.last = performance.now(); },
     step: async (n: number, dt = 1 / 60) => { for (let i = 0; i < n; i++) { nodeFrame(this.renderer).update(); this.frame(dt); if (i % 4 === 3) await breathe(); } },
     teleport: (elev: number, az: number, heading: number) => { this.physics.place(siteDir(elev, az), heading); this.rig.set({}); },
