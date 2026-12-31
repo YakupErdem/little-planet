@@ -4,3 +4,6 @@ shots/*
 !shots/progress/
 .DS_Store
 *.log
+.env
+.env.*
+audio-raw/

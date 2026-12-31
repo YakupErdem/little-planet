@@ -171,7 +171,7 @@ export class Weapon {
   private held2 = new THREE.Matrix4();
   private advance(dt: number) {
     this.firedT += dt; RU.heat.value = Math.max(0, (RU.heat.value as number) - dt * 0.16); if (!this.clip || this.free) return; const c = this.clip, t0 = this.ct; this.ct = clamp(this.ct + dt * this.speed, 0, c.len); const H = this.hands;
-    if (this.act === 'stow') { this.out = Math.max(0.001, this.ct / c.len); if (t0 > 0.62 && this.ct <= 0.62) this.cue('draw', 0.7); if (this.ct < 0.24) H[1].kTo = 0; if (this.ct <= 0 && H[1].k <= 0.01) { this.out = 0; this.act = 'none'; this.clip = this.track = null; this.clipK = 0; this.lastClip = null; } return; }
+    if (this.act === 'stow') { this.out = Math.max(0.001, this.ct / c.len); if (t0 > 0.62 && this.ct <= 0.62) this.cue('stow', 1); if (this.ct < 0.24) H[1].kTo = 0; if (this.ct <= 0 && H[1].k <= 0.01) { this.out = 0; this.act = 'none'; this.clip = this.track = null; this.clipK = 0; this.lastClip = null; } return; }
     if (this.act === 'draw') { this.out = Math.max(0.001, this.ct / c.len); if (this.ct > 0.46) H[0].kTo = 1; }
     while (this.hi < c.hands.length && c.hands[this.hi]!.t <= this.ct) { const g = c.hands[this.hi++]!; this.grip(g.hand === 'L' ? 0 : 1, g.to as GripName, g.dur, g.slide ?? 0); }
     while (c.cues && this.ci < c.cues.length && c.cues[this.ci]![0] <= this.ct) { const [, n, s] = c.cues[this.ci++]!; this.event(n, s ?? 1); }

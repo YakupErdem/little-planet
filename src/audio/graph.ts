@@ -1,16 +1,11 @@
 /** Plumbing: worklet module loading, a throttled AudioParam wrapper, and emitters that respect the planet's horizon. */
-import common from './worklet/common.js?raw';
-import mower from './worklet/mower.js?raw';
-import air from './worklet/air.js?raw';
-import fauna from './worklet/fauna.js?raw';
-import wet from './worklet/wet.js?raw';
-import rifle from './worklet/rifle.js?raw';
+import limiter from './worklet/limiter.js?raw';
 import { PLANET_RADIUS } from '../core/constants.ts';
 import type { Rng } from '../core/rng.ts';
 
 /** The sources are inlined strings, so this works the same from the dev server, a sub-path or any static host. */
 export async function loadWorklets(ctx: BaseAudioContext) {
-  const url = URL.createObjectURL(new Blob([common, mower, air, fauna, wet, rifle].map((s) => s + '\n'), { type: 'text/javascript' }));
+  const url = URL.createObjectURL(new Blob([limiter], { type: 'text/javascript' }));
   try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
 }
 
@@ -28,7 +23,7 @@ export class Knob {
 
 /** Listener in planet space. The WebAudio listener itself never moves; emitters are placed relative to the head. */
 export class Ear {
-  x = 0; y = PLANET_RADIUS; z = 0; r = PLANET_RADIUS; ux = 0; uy = 1; uz = 0;
+  x = 0; y = PLANET_RADIUS; z = 0; r = PLANET_RADIUS; ux = 0; uy = 1; uz = 0; /** wet air and rain dull what comes from afar: 0..1 */ haze = 0;
   rx = 1; ry = 0; rz = 0; hx = 0; hy = 1; hz = 0; fx = 0; fy = 0; fz = -1; horizon = 0.3;
   set(p: { x: number; y: number; z: number }, f: { x: number; y: number; z: number }, u: { x: number; y: number; z: number }) {
     this.x = p.x; this.y = p.y; this.z = p.z; const r = this.r = Math.hypot(p.x, p.y, p.z) || 1;
@@ -45,7 +40,7 @@ export interface EmitterOpts {
   /** distance over which the treble falls by 1/e */ air?: number; /** 0..1: how strongly the horizon silences the source (low sources lose more) */ occ?: number; channels?: number;
 }
 
-/** worklet output -> lowpass (distance, horizon) -> gain -> panner -> dry bus, with a post-gain reverb send. */
+/** source -> lowpass (distance, horizon) -> gain -> panner -> dry bus, with a post-gain reverb send. */
 export class Emitter {
   x = 0; y = 0; z = 0; level = 1; /** extra gain set by the mixer */ mix = 1;
   /** results of the last place(): path length along the ground (m), 0..1 horizon occlusion, applied gain */
@@ -79,7 +74,7 @@ export class Emitter {
     this.kg.set(g, now); this.ks.set(Math.min(1.6, o.send * (0.6 + 0.4 * dd / o.ref) * (1 + occ)), now);
     // unplug inaudible sources so the browser can put their filter and HRTF convolver to sleep
     if (g > 4e-4) { this.hushed = now; if (!this.linked) { this.linked = true; this.src.connect(this.input, this.out); } } else { if (this.linked && now - this.hushed > 0.6) { this.linked = false; this.src.disconnect(this.input, this.out); } return; }
-    const cut = Math.max(380, 19000 * Math.exp(-dd / (o.air ?? 60)) * Math.exp(-occ * 2.6));
+    const cut = Math.max(380, 19000 * Math.exp(-dd * (1 + 0.8 * e.haze) / (o.air ?? 60)) * Math.exp(-occ * 2.6));
     if (Math.abs(cut - this.cut) > this.cut * 0.03) { this.cut = cut; this.input.frequency.value = cut; }
     const k = 1 / d, X = (dx * e.rx + dy * e.ry + dz * e.rz) * k, Y = (dx * e.hx + dy * e.hy + dz * e.hz) * k, Z = -(dx * e.fx + dy * e.fy + dz * e.fz) * k;
     if (Math.abs(X - this.px) + Math.abs(Y - this.py) + Math.abs(Z - this.pz) > 0.006) { this.px = X; this.py = Y; this.pz = Z; const p = this.pan; p.positionX.value = X; p.positionY.value = Y; p.positionZ.value = Z; }
