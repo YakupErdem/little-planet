@@ -11,6 +11,9 @@ Rules for asset code: `docs/CONTRACT.md`. World layout: `src/world/layout.ts`. V
 | `node tools/walk.mjs` | climbing off and on, foot slide, jump, lap on foot |
 | `node tools/accept.mjs` | hemmed-in exit, collisions, cameras on foot, mown grass kept, weather continuity |
 | `node tools/film.mjs <scene …>` | scripted scenes as video |
+| `node tools/shootfilm.mjs inspect\|reload\|range` | rifle and range as video |
+| `node tools/games.mjs [targets\|time …] [--webgl]` | shoots every target, plays the games |
+| `node tools/poses.mjs <out> "js" …` | runs small scripts and photographs each |
 | `node tools/lap.mjs` | full lap, checks the mown trail is still there |
 
 ## State (30 Dec 2026): playable, all systems in the world
@@ -55,9 +58,12 @@ M1 Pro, 1920x1080, Chrome, sync off, 3 s samples: High 61 driving dry, 61 on foo
 All controls on WebGPU and WebGL2; reset at 99 places (none tipped over; 1 of 99 missed the strict slope or wheel-contact limit); full lap with the first strip still visible.
 
 ## Not tested
+Rifle sounds were checked by level only, not by ear. Speed at the range on an idle machine: measured only while the graphics chip was shared, where the new build ran as fast as the old one (17 and 17 fps in Safari's engine, 38 and 37 in Chrome).
 Nobody has judged the sound by ear. Sound in Safari during rain and on foot. Birds and insects coming back after rain was checked in code only. Firefox, Windows, phones. Long sessions.
 
 ## Known faults
+- From some places a board stands in front of the star or the small house; a step aside clears the shot.
+- A few dark dots in the grass for a frame where the rifle swings past quickly.
 - Ground spray and foot splashes are modest. Wet shirt looks slightly blotchy close up.
 - High drops a little below 60 in a storm; automatic resolution makes up part of it.
 - Seams of foreground objects show fine dark specks for a frame when lightning flashes.

@@ -49,7 +49,7 @@ ui.onQuality = (p) => { store.set('quality', p); const u = new URL(location.href
 let statT = 0, hintT = 0, hud: ShotHud | null = null;
 app.onFrame = (dt) => {
   hud?.update(dt, app.camera, app.rig.mode === 'first' && !app.rig.photo && !app.attract);
-  if ((hintT += dt) > 0.2) { hintT = 0; const w = app.world.walker, r = w.onFoot && !app.attract && !app.rig.photo ? w.canEnter(app.physics) : 0; ui.hint(r !== 0 ? 'F to climb on' : ''); panel.refresh(); }
+  if ((hintT += dt) > 0.2) { hintT = 0; const w = app.world.walker, g = app.world.weapon, busy = !!g && (g.state === 'inspecting' || g.free || g.aim > 0.3), r = w.onFoot && !busy && !app.attract && !app.rig.photo ? w.canEnter(app.physics) : 0; ui.hint(r !== 0 ? 'F to climb on' : ''); panel.refresh(); }
   if (!ui.statsOn || (statT += dt) < 0.25) return; statT = 0; const p = app.perf, r = app.renderer.domElement, s = app.scale;
   ui.setStats([`${p.fps.toFixed(0).padStart(4)} fps   ${p.frameMs.toFixed(1)} ms`, `cpu  ${p.cpu.toFixed(1)} ms   gpu ${p.gpu ? `${p.gpu.toFixed(1)} ms` : 'add ?perf'}`, `${r.width}x${r.height} from ${Math.round(r.width * s)}x${Math.round(r.height * s)}`,
     `${p.draws} draws   ${(p.tris / 1e6).toFixed(2)} M triangles`, `${(app.grass.visibleBlades / 1e3).toFixed(0)}k blades of ${(app.grass.totalBlades / 1e6).toFixed(1)} M`, `${app.quality.name}   ${app.backend}`].join('\n'));
